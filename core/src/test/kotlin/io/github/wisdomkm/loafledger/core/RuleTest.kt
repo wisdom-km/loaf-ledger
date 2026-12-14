@@ -1,9 +1,22 @@
 package io.github.wisdomkm.loafledger.core
 
+import io.github.wisdomkm.loafledger.core.application.ShelfEdit
+import io.github.wisdomkm.loafledger.core.domain.AgentReply
+import io.github.wisdomkm.loafledger.core.domain.ClockText
+import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
 import io.github.wisdomkm.loafledger.core.domain.DateText
+import io.github.wisdomkm.loafledger.core.domain.KnownNames
 import io.github.wisdomkm.loafledger.core.domain.Due
 import io.github.wisdomkm.loafledger.core.domain.HomeBoard
+import io.github.wisdomkm.loafledger.core.domain.ShelfBrief
+import io.github.wisdomkm.loafledger.core.domain.ShelfQuestion
+import io.github.wisdomkm.loafledger.core.domain.SoonWindow
 import io.github.wisdomkm.loafledger.core.domain.LabelReply
+import io.github.wisdomkm.loafledger.core.domain.MonthBoard
+import io.github.wisdomkm.loafledger.core.domain.ProductCodes
+import io.github.wisdomkm.loafledger.core.domain.NextChime
+import io.github.wisdomkm.loafledger.core.domain.ProductBoard
+import io.github.wisdomkm.loafledger.core.domain.ReminderPlan
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import io.github.wisdomkm.loafledger.core.kernel.FileBackup
@@ -18,13 +31,19 @@ import org.junit.Test
 import java.nio.file.Files
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class RuleTest {
     @Test
     fun readsAnIsoDateAndAChineseDate() {
         assertEquals(LocalDate.parse("2026-12-16"), DateText.parse("最好在 2026-12-16 前"))
         assertEquals(LocalDate.parse("2026-12-16"), DateText.parse("2026年12月16日"))
+        assertEquals(LocalDate.parse("2026-12-17"), DateText.parse("20261217"))
+        assertEquals(LocalDate.parse("2026-12-17"), DateText.parse("最好在20261217前"))
         assertNull(DateText.parse("2026-13-40"))
+        assertNull(DateText.parse("20260231"))
     }
 
     @Test
@@ -38,6 +57,21 @@ class RuleTest {
         )
         assertEquals("红豆面包", parsed.name)
         assertEquals("2026-12-20", parsed.expiryText)
+        assertEquals("", parsed.barcode)
+    }
+
+    @Test
+    fun readsABarcodeOutOfAModelReply() {
+        val parsed = LabelReply.parse("""{"barcode":"6901 2345 67890"}""")
+        assertEquals("6901 2345 67890", parsed.barcode)
+    }
+
+    @Test
+    fun keepsARetailBarcodeAndDropsAShortNumber() {
+        assertEquals("6901234567890", ProductCodes.normalize("6901 2345 67890"))
+        assertEquals("6901234567890", ProductCodes.normalize("条码是6901234567890。"))
+        assertEquals("", ProductCodes.normalize("123"))
+        assertEquals("", ProductCodes.normalize("123456789012345"))
     }
 
     @Test
@@ -53,8 +87,112 @@ class RuleTest {
             ),
             today,
         )
-        assertEquals(listOf(Due.OVERDUE, Due.TODAY, Due.TOMORROW, Due.LATER), sections.map { it.due })
+        assertEquals(listOf(Due.OVERDUE, Due.TODAY, Due.SOON, Due.LATER), sections.map { it.due })
         assertEquals("b", sections[1].batches.single().id)
+        assertEquals(Due.LATER, HomeBoard.dueOf(today.plusDays(4), today, 3))
+        assertEquals(Due.SOON, HomeBoard.dueOf(today.plusDays(3), today, 3))
+        assertEquals(Due.LATER, HomeBoard.dueOf(today.plusDays(2), today, 1))
+    }
+
+    @Test
+    fun speaksExpiredBeforeSoonAndSkipsLaterWording() {
+        val today = LocalDate.parse("2026-12-15")
+        val zone = ZoneId.of("Asia/Shanghai")
+        val cake = batch("cake", LocalDate.parse("2026-12-17"), productName = "蛋糕")
+            .copy(reminderAt = Instant.parse("2026-12-16T12:00:00Z"))
+        val sections = HomeBoard.sections(
+            listOf(
+                batch("a", LocalDate.parse("2025-12-01"), productName = "荔枝"),
+                batch("b", LocalDate.parse("2025-12-23"), productName = "荔枝味汽水"),
+                batch("c", LocalDate.parse("2025-12-23"), productName = "荔枝珍珍"),
+                cake,
+            ),
+            today,
+            3,
+        )
+        val text = ShelfBrief.text(sections, today, 3, zone)
+        assertTrue(text.indexOf("已过期") < text.indexOf("· 荔枝 ·"))
+        assertTrue(text.indexOf("· 荔枝 ·") < text.indexOf("快要过期"))
+        assertTrue(text.indexOf("快要过期") < text.indexOf("· 蛋糕 ·"))
+        assertTrue(text.contains("已经过期 3 件"))
+        assertTrue(text.contains("3 天内要到期 1 件"))
+        assertTrue(text.contains("· 提醒 12月16日 20:00"))
+        assertFalse(text.contains("更晚"))
+    }
+
+    @Test
+    fun readsASoonWindowAndLeavesALookupAlone() {
+        assertEquals(3, SoonWindow.asked("三天内算快要过期"))
+        assertEquals(7, SoonWindow.asked("快要过期改成7天"))
+        assertEquals(2, SoonWindow.asked("两天内算快要过期"))
+        assertEquals(31, SoonWindow.asked("三十一天内算快要过期"))
+        assertNull(SoonWindow.asked("帮我查查哪些货快要到期了"))
+        assertTrue(ShelfQuestion.lists("帮我查查哪些货快要到期了。"))
+        assertFalse(ShelfQuestion.changes("帮我查查哪些货快要到期了。"))
+        assertTrue(ShelfQuestion.changes("把荔枝下架"))
+    }
+
+    @Test
+    fun marksOnlyTheDaysThatStillHaveStock() {
+        val today = LocalDate.parse("2026-12-17")
+        val marks = MonthBoard.marks(
+            2026,
+            12,
+            listOf(
+                batch("a", today),
+                batch("b", today),
+                batch("c", today.plusDays(1)),
+                batch("gone", today, status = ShelfStatus.REMOVED),
+                batch("other", LocalDate.parse("2027-01-02")),
+            ),
+        )
+        assertEquals(31, marks.size)
+        assertEquals(2, marks.first { it.date == today }.count)
+        assertEquals(1, marks.first { it.date == today.plusDays(1) }.count)
+        assertEquals(listOf("a", "b"), MonthBoard.on(today, listOf(batch("b", today), batch("a", today))).map { it.id })
+    }
+
+    @Test
+    fun listsEachExpiryUnderTheSameProductName() {
+        val today = LocalDate.parse("2026-12-14")
+        val rows = ProductBoard.of(
+            "蛋糕",
+            listOf(
+                batch("later", today.plusDays(3), productName = "蛋糕"),
+                batch("milk", today, productName = "牛奶"),
+                batch("gone", today.plusDays(1), productName = "蛋糕", status = ShelfStatus.REMOVED),
+                batch("today", today, productName = "蛋糕"),
+            ),
+        )
+        assertEquals(listOf("today", "later"), rows.map { it.id })
+    }
+
+    @Test
+    fun mentionsOverdueTodayAndTomorrowOnly() {
+        val today = LocalDate.parse("2026-12-14")
+        val mentioned = ReminderPlan.mention(
+            listOf(
+                batch("late", today.minusDays(2)),
+                batch("today", today),
+                batch("tomorrow", today.plusDays(1)),
+                batch("later", today.plusDays(3)),
+                batch("gone", today, status = ShelfStatus.REMOVED),
+            ),
+            today,
+        )
+        assertEquals(listOf("late", "today", "tomorrow"), mentioned.map { it.id })
+    }
+
+    @Test
+    fun readsAShopClockAndRollsPastTimesToTheNextDay() {
+        assertEquals(21 to 0, ClockText.parse("21:00"))
+        assertEquals(9 to 5, ClockText.parse("9:05"))
+        assertNull(ClockText.parse("24:00"))
+        val zone = ZoneId.of("Asia/Shanghai")
+        val early = ZonedDateTime.of(2026, 12, 14, 20, 0, 0, 0, zone)
+        val late = ZonedDateTime.of(2026, 12, 14, 21, 0, 0, 0, zone)
+        assertEquals(14, NextChime.at(early, 21, 0).dayOfMonth)
+        assertEquals(15, NextChime.at(late, 21, 0).dayOfMonth)
     }
 
     @Test
@@ -76,6 +214,105 @@ class RuleTest {
     }
 
     @Test
+    fun sellingTheLastOneClearsTheShelf() {
+        val store = MemoryBatchStore()
+        val shelf = ShelfEdit(store, MemoryLogger())
+        val last = batch("cake", LocalDate.parse("2026-12-17"), productName = "蛋糕")
+        store.insert(last)
+        assertNull(shelf.sellOne(last.id, 1, "req-last"))
+        assertEquals(ShelfStatus.REMOVED, store.all().single().status)
+        val several = last.copy(id = "more", quantity = 3)
+        store.insert(several)
+        assertNull(shelf.sellOne(several.id, 3, "req-more"))
+        assertEquals(2, store.all().first { it.id == "more" }.quantity)
+    }
+
+    @Test
+    fun reusesANameAlreadyOnTheBooks() {
+        val known = listOf("荔枝珍珍", "蛋糕")
+        assertEquals("荔枝珍珍", KnownNames.prefer("荔枝珍珍", known))
+        assertEquals("荔枝珍珍", KnownNames.prefer("荔枝 珍珍", known))
+        assertEquals("荔枝珍珍", KnownNames.prefer("荔枝珍珍饮料", known))
+        assertEquals("草莓蛋糕", KnownNames.prefer("草莓蛋糕", known))
+        assertEquals("新牌子", KnownNames.prefer("新牌子", known))
+    }
+
+    @Test
+    fun plansTheEveningBeforeExpiry() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val now = ZonedDateTime.of(LocalDate.parse("2026-12-14"), LocalTime.of(12, 0), zone)
+        val at = ReminderWhen.plan(LocalDate.parse("2026-12-17"), now, 20, 0)
+        assertEquals(
+            ZonedDateTime.of(LocalDate.parse("2026-12-16"), LocalTime.of(20, 0), zone).toInstant(),
+            at,
+        )
+    }
+
+    @Test
+    fun usesTheExpiryDayWhenTheEveningBeforeHasPassed() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val now = ZonedDateTime.of(LocalDate.parse("2026-12-16"), LocalTime.of(21, 0), zone)
+        val at = ReminderWhen.plan(LocalDate.parse("2026-12-17"), now, 20, 0)
+        assertEquals(
+            ZonedDateTime.of(LocalDate.parse("2026-12-17"), LocalTime.of(20, 0), zone).toInstant(),
+            at,
+        )
+        val later = ZonedDateTime.of(LocalDate.parse("2026-12-18"), LocalTime.of(9, 0), zone)
+        assertNull(ReminderWhen.plan(LocalDate.parse("2026-12-17"), later, 20, 0))
+    }
+
+    @Test
+    fun readsAReminderTheAssistantWrote() {
+        val turn = AgentReply.parse(
+            """{"say":"已定在16日20:00","actions":[{"op":"set_reminder","batch_id":"cake","at":"2026-12-16T20:00"}]}""",
+        )
+        assertEquals("已定在16日20:00", turn.say)
+        assertEquals("set_reminder", turn.actions.single().op)
+        assertEquals("cake", turn.actions.single().batchId)
+        val talk = AgentReply.parse("蛋糕明天到期，要不要改提醒？")
+        assertTrue(talk.actions.isEmpty())
+        assertEquals("蛋糕明天到期，要不要改提醒？", talk.say)
+    }
+
+    @Test
+    fun hidesTheBatchIdFromTheShopkeeper() {
+        val raw = "在架没有面包；17 号到期的是蛋糕（id=aa9140e6-812b-4c8c-8bfe-5fb1f48e6812），已设 16 号 20:00。"
+        val spoken = AgentReply.plain(raw)
+        assertFalse(spoken.contains("aa9140"))
+        assertFalse(spoken.contains("id"))
+        assertTrue(spoken.contains("蛋糕"))
+        assertTrue(spoken.contains("20:00"))
+        val keys = AgentReply.plain("set_reminder batch_id 已记下")
+        assertFalse(keys.contains("set_reminder"))
+        assertFalse(keys.contains("batch_id"))
+        assertTrue(keys.contains("已记下"))
+    }
+
+    @Test
+    fun saysToPullTheGoodsTheDayBefore() {
+        val row = batch("pear", LocalDate.parse("2026-12-20"), productName = "炖梨")
+        val dayBefore = LocalDate.parse("2026-12-19")
+        assertEquals("需要下架", ReminderPlan.action(row, dayBefore))
+        assertEquals("炖梨，需要下架", ReminderPlan.line(row, dayBefore))
+        assertEquals("今天到期，需要下架", ReminderPlan.action(row, row.expiry))
+        assertEquals("已经过期，需要下架", ReminderPlan.action(row, row.expiry.plusDays(1)))
+        val early = batch("cake", LocalDate.parse("2026-12-25"), productName = "蛋糕")
+        assertEquals("12月25日到期，需要下架", ReminderPlan.action(early, LocalDate.parse("2026-12-19")))
+    }
+
+    @Test
+    fun notifiesAReminderOnceItIsDue() {
+        val dueAt = Instant.parse("2026-12-16T12:00:00Z")
+        val row = batch("cake", LocalDate.parse("2026-12-17"), productName = "蛋糕")
+            .copy(reminderAt = dueAt, reminderSent = false)
+        assertEquals(1, ReminderPlan.pending(listOf(row), dueAt).size)
+        assertNull(ReminderPlan.upcoming(listOf(row), dueAt))
+        val waiting = row.copy(reminderAt = Instant.parse("2026-12-16T13:00:00Z"))
+        assertTrue(ReminderPlan.pending(listOf(waiting), dueAt).isEmpty())
+        assertEquals(waiting.reminderAt, ReminderPlan.upcoming(listOf(waiting), dueAt))
+    }
+
+    @Test
     fun restoresAFileAfterTheOriginalIsDeleted() {
         val dir = Files.createTempDirectory("loaf-backup").toFile()
         val source = dir.resolve("ledger.bin")
@@ -91,11 +328,12 @@ class RuleTest {
         id: String,
         expiry: LocalDate,
         status: ShelfStatus = ShelfStatus.ON_SHELF,
+        productName: String = id,
     ): StoredBatch {
         return StoredBatch(
             id = id,
             productId = "p",
-            productName = id,
+            productName = productName,
             expiry = expiry,
             quantity = 1,
             photoPath = "$id.jpg",

@@ -1,9 +1,12 @@
 package io.github.wisdomkm.loafledger.adapters
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.wisdomkm.loafledger.core.domain.SoonWindow
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
@@ -13,6 +16,7 @@ data class ArkSettings(
     val baseUrl: String = "",
     val model: String = "",
     val apiKey: String = "",
+    val thinkingDisabled: Boolean = true,
 ) {
     val ready: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
@@ -23,6 +27,29 @@ data class ArkSettings(
             value = value.removeSuffix("/chat/completions").trimEnd('/')
         }
         return "$value/chat/completions"
+    }
+}
+
+data class ShopClock(
+    val hour: Int = 21,
+    val minute: Int = 0,
+    val vibrate: Boolean = true,
+    val againMinutes: Int = 5,
+    val againTimes: Int = 3,
+    val sound: String = "",
+) {
+    fun cleaned(): ShopClock {
+        return copy(
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+            againMinutes = if (againMinutes in GAPS) againMinutes else 5,
+            againTimes = againTimes.coerceIn(1, 3),
+            sound = sound.trim(),
+        )
+    }
+
+    companion object {
+        val GAPS = listOf(5, 10, 15)
     }
 }
 
@@ -38,6 +65,7 @@ class SettingsStore(
             baseUrl = prefs[BASE].orEmpty(),
             model = prefs[MODEL].orEmpty(),
             apiKey = prefs[KEY].orEmpty(),
+            thinkingDisabled = prefs[THINKING] ?: true,
         )
     }
 
@@ -46,6 +74,7 @@ class SettingsStore(
             prefs[BASE] = settings.baseUrl.trim()
             prefs[MODEL] = settings.model.trim()
             prefs[KEY] = settings.apiKey.trim()
+            prefs[THINKING] = settings.thinkingDisabled
         }
         logger.log(
             LogEvent(
@@ -57,6 +86,82 @@ class SettingsStore(
                     "base_set" to settings.baseUrl.isNotBlank().toString(),
                     "model_set" to settings.model.isNotBlank().toString(),
                     "key_set" to settings.apiKey.isNotBlank().toString(),
+                    "thinking_off" to settings.thinkingDisabled.toString(),
+                ),
+            ),
+        )
+    }
+
+    suspend fun remindersPrepared(): Boolean {
+        return context.settingsStore.data.first()[PREPARED] == true
+    }
+
+    suspend fun markRemindersPrepared() {
+        context.settingsStore.edit { prefs -> prefs[PREPARED] = true }
+    }
+
+    suspend fun soundsPrepared(): Boolean {
+        return context.settingsStore.data.first()[SOUNDS] == true
+    }
+
+    suspend fun markSoundsPrepared() {
+        context.settingsStore.edit { prefs -> prefs[SOUNDS] = true }
+    }
+
+    suspend fun readClock(): ShopClock {
+        val prefs = context.settingsStore.data.first()
+        return ShopClock(
+            hour = prefs[HOUR] ?: 21,
+            minute = prefs[MINUTE] ?: 0,
+            vibrate = prefs[VIBRATE] ?: true,
+            againMinutes = prefs[AGAIN_MINUTES] ?: 5,
+            againTimes = prefs[AGAIN_TIMES] ?: 3,
+            sound = prefs[SOUND].orEmpty(),
+        ).cleaned()
+    }
+
+    suspend fun readSoonDays(): Int {
+        val stored = context.settingsStore.data.first()[SOON] ?: SoonWindow.DEFAULT
+        return SoonWindow.clean(stored)
+    }
+
+    suspend fun writeSoonDays(days: Int) {
+        val saved = SoonWindow.clean(days)
+        context.settingsStore.edit { prefs -> prefs[SOON] = saved }
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "soon_window_saved",
+                requestId = null,
+                module = "settings",
+                fields = mapOf("soon_days" to saved.toString()),
+            ),
+        )
+    }
+
+    suspend fun writeClock(clock: ShopClock) {
+        val saved = clock.cleaned()
+        context.settingsStore.edit { prefs ->
+            prefs[HOUR] = saved.hour
+            prefs[MINUTE] = saved.minute
+            prefs[VIBRATE] = saved.vibrate
+            prefs[AGAIN_MINUTES] = saved.againMinutes
+            prefs[AGAIN_TIMES] = saved.againTimes
+            prefs[SOUND] = saved.sound
+        }
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "clock_saved",
+                requestId = null,
+                module = "settings",
+                fields = mapOf(
+                    "hour" to saved.hour.toString(),
+                    "minute" to saved.minute.toString(),
+                    "vibrate" to saved.vibrate.toString(),
+                    "again_minutes" to saved.againMinutes.toString(),
+                    "again_times" to saved.againTimes.toString(),
+                    "sound_set" to saved.sound.isNotBlank().toString(),
                 ),
             ),
         )
@@ -66,5 +171,24 @@ class SettingsStore(
         val BASE = stringPreferencesKey("base_url")
         val MODEL = stringPreferencesKey("model")
         val KEY = stringPreferencesKey("api_key")
+        val THINKING = booleanPreferencesKey("thinking_disabled")
+        val HOUR = intPreferencesKey("reminder_hour")
+        val MINUTE = intPreferencesKey("reminder_minute")
+        val VIBRATE = booleanPreferencesKey("reminder_vibrate")
+        val AGAIN_MINUTES = intPreferencesKey("reminder_again_minutes")
+        val AGAIN_TIMES = intPreferencesKey("reminder_again_times")
+        val SOUND = stringPreferencesKey("reminder_sound")
+        val PREPARED = booleanPreferencesKey("reminders_prepared")
+        val SOUNDS = booleanPreferencesKey("reminder_sounds_prepared")
+        val SOON = intPreferencesKey("soon_days")
+        val EXACT_ASKED = booleanPreferencesKey("exact_alarm_asked")
+    }
+
+    suspend fun exactAlarmAsked(): Boolean {
+        return context.settingsStore.data.first()[EXACT_ASKED] == true
+    }
+
+    suspend fun markExactAlarmAsked() {
+        context.settingsStore.edit { prefs -> prefs[EXACT_ASKED] = true }
     }
 }

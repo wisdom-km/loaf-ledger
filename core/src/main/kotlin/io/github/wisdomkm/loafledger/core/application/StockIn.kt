@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.core.application
 
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.OpenBatch
+import io.github.wisdomkm.loafledger.core.domain.ProductCodes
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -17,6 +18,10 @@ data class StockInInput(
     val expiry: LocalDate,
     val quantity: Int,
     val photoPath: String,
+    val namePhotoPath: String,
+    val barcode: String = "",
+    val barcodePhotoPath: String = "",
+    val acceptReadName: Boolean = false,
 )
 
 sealed class PrepareResult {
@@ -26,6 +31,9 @@ sealed class PrepareResult {
         val expiry: LocalDate,
         val quantity: Int,
         val photoPath: String,
+        val namePhotoPath: String,
+        val barcode: String,
+        val barcodePhotoPath: String,
         val existing: OpenBatch?,
     ) : PrepareResult()
 
@@ -45,24 +53,44 @@ class StockIn(
     private val logger: AppLogger,
 ) {
     fun prepare(input: StockInInput): PrepareResult {
-        val name = NameText.normalize(input.productName)
+        val code = ProductCodes.normalize(input.barcode)
+        val prior = if (code.isEmpty()) null else ProductCodes.latest(store.all(), code)
+        val typed = NameText.normalize(input.productName)
+        val name = when {
+            prior != null && !input.acceptReadName -> NameText.normalize(prior.productName)
+            else -> typed
+        }
+        val front = input.namePhotoPath.trim().ifBlank {
+            prior?.namePhotoPath?.trim().orEmpty().ifBlank { prior?.photoPath.orEmpty() }
+        }
         val reason = when {
+            code.isEmpty() -> RejectReason.BLANK_BARCODE
             name.isEmpty() -> RejectReason.BLANK_NAME
             input.quantity < 1 -> RejectReason.BAD_QUANTITY
-            input.photoPath.isBlank() -> RejectReason.BLANK_PHOTO
+            input.photoPath.isBlank() || front.isBlank() -> RejectReason.BLANK_PHOTO
             else -> null
         }
         if (reason != null) {
             reject(input.requestId, reason)
             return PrepareResult.Rejected(reason)
         }
-        val existing = store.findOnShelf(name, input.expiry)
+        val byCode = store.all()
+            .filter {
+                it.status == ShelfStatus.ON_SHELF &&
+                    it.expiry == input.expiry &&
+                    ProductCodes.normalize(it.barcode) == code
+            }
+            .minByOrNull { it.stockedAt }
+        val existing = byCode ?: store.findOnShelf(name, input.expiry)
         return PrepareResult.Ready(
             requestId = input.requestId,
             name = name,
             expiry = input.expiry,
             quantity = input.quantity,
             photoPath = input.photoPath,
+            namePhotoPath = front,
+            barcode = code,
+            barcodePhotoPath = input.barcodePhotoPath,
             existing = existing?.let { OpenBatch(it.id, it.quantity) },
         )
     }
@@ -70,7 +98,14 @@ class StockIn(
     fun commit(ready: PrepareResult.Ready, addToExisting: Boolean): CommitResult {
         if (addToExisting) {
             val open = ready.existing ?: return rejectCommit(ready.requestId)
-            val updated = store.addQuantity(open.id, ready.quantity, ready.photoPath)
+            val updated = store.addQuantity(
+                open.id,
+                ready.quantity,
+                ready.photoPath,
+                ready.namePhotoPath,
+                ready.barcode,
+                ready.barcodePhotoPath,
+            )
                 ?: return rejectCommit(ready.requestId)
             saved(ready.requestId, "stock_in_merged", updated)
             return CommitResult.Saved(updated.id, updated.quantity, merged = true)
@@ -83,8 +118,11 @@ class StockIn(
             expiry = ready.expiry,
             quantity = ready.quantity,
             photoPath = ready.photoPath,
+            namePhotoPath = ready.namePhotoPath,
             stockedAt = clock(),
             status = ShelfStatus.ON_SHELF,
+            barcode = ready.barcode,
+            barcodePhotoPath = ready.barcodePhotoPath,
         )
         store.insert(batch)
         saved(ready.requestId, "stock_in_saved", batch)

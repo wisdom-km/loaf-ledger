@@ -3,21 +3,23 @@ package io.github.wisdomkm.loafledger.core.domain
 import java.time.LocalDate
 
 object HomeBoard {
-    fun sections(batches: List<StoredBatch>, today: LocalDate): List<HomeSection> {
+    fun sections(batches: List<StoredBatch>, today: LocalDate, soonDays: Int = SoonWindow.DEFAULT): List<HomeSection> {
+        val days = SoonWindow.clean(soonDays)
         val onShelf = batches.filter { it.status == ShelfStatus.ON_SHELF }
         return Due.entries.map { due ->
             HomeSection(
                 due = due,
-                batches = onShelf.filter { classify(it.expiry, today) == due }.sortedBy { it.expiry },
+                batches = onShelf.filter { dueOf(it.expiry, today, days) == due }.sortedBy { it.expiry },
             )
         }.filter { it.batches.isNotEmpty() }
     }
 
-    private fun classify(expiry: LocalDate, today: LocalDate): Due {
+    fun dueOf(expiry: LocalDate, today: LocalDate, soonDays: Int): Due {
+        val days = SoonWindow.clean(soonDays)
         return when {
             expiry < today -> Due.OVERDUE
             expiry == today -> Due.TODAY
-            expiry == today.plusDays(1) -> Due.TOMORROW
+            !expiry.isAfter(today.plusDays(days.toLong())) -> Due.SOON
             else -> Due.LATER
         }
     }

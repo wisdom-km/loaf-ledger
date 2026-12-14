@@ -1,14 +1,21 @@
 package io.github.wisdomkm.loafledger.core.application
 
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
+import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
+import java.time.Instant
 
 class ShelfEdit(
     private val store: BatchStore,
     private val logger: AppLogger,
 ) {
+    fun sellOne(batchId: String, quantity: Int, requestId: String): RejectReason? {
+        if (quantity <= 1) return markRemoved(batchId, requestId)
+        return setQuantity(batchId, quantity - 1, requestId)
+    }
+
     fun setQuantity(batchId: String, quantity: Int, requestId: String): RejectReason? {
         if (quantity < 1) {
             log(LogLevel.ERROR, "quantity_rejected", requestId, batchId)
@@ -21,6 +28,34 @@ class ShelfEdit(
         }
         log(LogLevel.INFO, "quantity_set", requestId, batchId)
         return null
+    }
+
+    fun setReminder(
+        batchId: String,
+        at: Instant?,
+        requestId: String,
+        sound: String,
+        vibrate: Boolean,
+    ): StoredBatch? {
+        val updated = store.setReminder(batchId, at, sent = false, sound, vibrate)
+        log(
+            if (updated == null) LogLevel.ERROR else LogLevel.INFO,
+            "reminder_set",
+            requestId,
+            batchId,
+        )
+        return updated
+    }
+
+    fun copyTone(batchId: String, sound: String, vibrate: Boolean) {
+        val current = store.all().firstOrNull { it.id == batchId } ?: return
+        if (current.reminderAt == null) return
+        store.setReminder(batchId, current.reminderAt, current.reminderSent, sound, vibrate)
+    }
+
+    fun markReminderSent(batchId: String) {
+        val current = store.all().firstOrNull { it.id == batchId } ?: return
+        store.setReminder(batchId, current.reminderAt, sent = true, current.reminderSound, current.reminderVibrate)
     }
 
     fun markRemoved(batchId: String, requestId: String): RejectReason? {
