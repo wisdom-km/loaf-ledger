@@ -79,6 +79,7 @@ fun deliverReminder(
             val sound = due.firstOrNull()?.reminderSound.orEmpty()
             val vibrate = due.isEmpty() || due.any { it.reminderVibrate }
             val posted = showReminder(appContext, lines, graph, requestId, vibrate, wave, alarmSound(sound))
+            if (lines.isNotEmpty()) graph.noteArrived()
             if (lines.isNotEmpty() && !posted) return
             due.forEach { graph.shelf.markReminderSent(it.id) }
             if (lines.isNotEmpty()) {

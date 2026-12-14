@@ -408,6 +408,13 @@ class RuleTest {
         val waiting = row.copy(reminderAt = Instant.parse("2026-12-16T13:00:00Z"))
         assertTrue(ReminderPlan.pending(listOf(waiting), dueAt).isEmpty())
         assertEquals(waiting.reminderAt, ReminderPlan.upcoming(listOf(waiting), dueAt))
+        val sent = row.copy(reminderSent = true)
+        val later = row.copy(id = "later", reminderAt = Instant.parse("2026-12-16T13:00:00Z"))
+        val gone = row.copy(id = "gone", status = ShelfStatus.REMOVED)
+        val quiet = batch("quiet", LocalDate.parse("2026-12-17"), productName = "面包")
+        val open = ReminderPlan.arrived(listOf(sent, later, gone, quiet), dueAt)
+        assertEquals(listOf("cake"), open.map { it.id })
+        assertTrue(ReminderPlan.pending(listOf(sent), dueAt).isEmpty())
     }
 
     @Test

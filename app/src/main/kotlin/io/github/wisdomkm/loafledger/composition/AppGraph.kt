@@ -11,6 +11,8 @@ import io.github.wisdomkm.loafledger.core.application.GoodsName
 import io.github.wisdomkm.loafledger.core.application.SameGoods
 import io.github.wisdomkm.loafledger.core.application.ShelfEdit
 import io.github.wisdomkm.loafledger.core.application.StockIn
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -32,4 +34,11 @@ class AppGraph(context: Context) {
     val reader = ArkLabelReader(photos, settings, logger)
     val alarms = ShopAlarms(context, logger)
     val logFile: File = File(context.filesDir, "logs/loaf-ledger.log")
+    private val arrivedTicks = MutableStateFlow(0)
+    val arrivedTick: StateFlow<Int> = arrivedTicks
+
+    /** The open screen should look again. The count is not logged. */
+    fun noteArrived() {
+        arrivedTicks.value = arrivedTicks.value + 1
+    }
 }
