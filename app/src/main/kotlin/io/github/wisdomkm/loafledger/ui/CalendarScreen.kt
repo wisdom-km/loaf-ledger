@@ -157,14 +157,13 @@ fun CalendarScreen(
                             Text(batch.productName, style = MaterialTheme.typography.titleLarge)
                         }
                         Text("${batch.quantity} 个")
-                        batch.reminderAt?.let { Text(reminderCaption(it)) }
                     }
                 }
             }
         }
         if (inMonth && watches.isNotEmpty() && !(selected == today && todayQuiet)) {
             Text(
-                ReminderPlan.pullHeading(watches),
+                ReminderPlan.pullHeading(watches, selected == today),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
@@ -194,9 +193,8 @@ fun CalendarScreen(
                             Text(batch.productName, style = MaterialTheme.typography.titleLarge)
                         }
                         Text(ReminderPlan.action(batch, selected), style = MaterialTheme.typography.titleMedium)
-                        Text("${batch.expiry} 到期")
+                        Text(pullByCaption(batch.expiry))
                         Text(stockedCaption(batch.stockedAt))
-                        Text(batch.reminderAt?.let { reminderCaption(it) } ?: "提醒")
                     }
                 }
             }

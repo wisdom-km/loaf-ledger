@@ -40,8 +40,9 @@ object ReminderPlan {
     }
 
     /** Day total for the calendar heading. Counts pieces, not batches. */
-    fun pullHeading(batches: List<StoredBatch>): String {
-        return "这一天要下架 ${batches.sumOf { it.quantity }} 个"
+    fun pullHeading(batches: List<StoredBatch>, today: Boolean = false): String {
+        val day = if (today) "今天" else "这一天"
+        return "${day}要下架 ${batches.sumOf { it.quantity }} 个"
     }
 
     /** What the shopkeeper should do on [day] for this batch. The count is how many to pull. */
