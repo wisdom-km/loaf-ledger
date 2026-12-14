@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.wisdomkm.loafledger"
         minSdk = 24
         targetSdk = 37
-        versionCode = 21
-        versionName = "0.2.19"
+        versionCode = 22
+        versionName = "0.2.20"
     }
 
     buildTypes {

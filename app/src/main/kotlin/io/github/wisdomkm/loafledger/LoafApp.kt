@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger
 
 import android.app.Application
 import android.util.Log
+import io.github.wisdomkm.loafledger.adapters.deliverReminder
 import io.github.wisdomkm.loafledger.composition.AppGraph
 
 class LoafApp : Application() {
@@ -11,6 +12,8 @@ class LoafApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        val app = this
+        graph.alarms.onDue = { Thread { deliverReminder(app) }.start() }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             Log.e(

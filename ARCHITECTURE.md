@@ -111,8 +111,10 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | batch_removed | INFO | 下架 |
 | settings_saved | INFO | 只记三个值是否非空，以及是否关闭深度思考 |
 | clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
-| reminder_scheduled | INFO | 排下一次提醒，只记钟点和是否准时 |
+| reminder_scheduled | INFO | 排下一次提醒。`at` 是钟点，`exact` 是能否准时，`mode` 是 clock、exact 或 idle |
 | reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
+| reminder_blocked | ERROR | 到点了但通知被系统挡住。`reason` 是 permission、disabled 或 manager |
+| reminder_failed | ERROR | 到点处理抛错。只记异常类名 |
 | reminder_set | INFO / ERROR | 改或取消某一批的提醒。只记 batch_id |
 | name_renamed | INFO | 改品名。只记改了几条，不记新名字和条码 |
 | soon_window_saved | INFO | 保存几天内算快要过期。只记天数 |

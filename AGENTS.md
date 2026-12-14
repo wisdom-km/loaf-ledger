@@ -1,6 +1,6 @@
 # loaf-ledger
 
-店主用一台手机把在架商品按批次记进本机账本。先拍条码，新条码再拍正面和日期，核对后入库。在架、日历和助手都能看到还在架上的批次。桌面名字是「留期」。当前版本 0.2.19。
+店主用一台手机把在架商品按批次记进本机账本。先拍条码，新条码再拍正面和日期，核对后入库。在架、日历和助手都能看到还在架上的批次。桌面名字是「留期」。当前版本 0.2.20。
 
 不是字帖，不是收银，不是云同步，不是多店，也不是账号系统。
 
@@ -38,8 +38,8 @@
 
 | 命令 | 作用 | 预期 |
 | --- | --- | --- |
-| `gradlew.bat :core:test` | 核心规则、日志脱敏、依赖方向 | 2026-12-15，Windows，`JAVA_HOME=D:\Andiord\jbr`。48 项，0 失败 |
-| `gradlew.bat :app:assembleDebug` | 调试 APK | 2026-12-15 04:03 退出码 0。`apk/loaf-ledger.apk` 13,431,701 字节，versionCode 21 |
+| `gradlew.bat :core:test` | 核心规则、日志脱敏、依赖方向 | 2026-12-15 04:20，Windows，`JAVA_HOME=D:\Andiord\jbr`。48 项，0 失败 |
+| `gradlew.bat :app:assembleDebug` | 调试 APK | 2026-12-15 04:20 退出码 0。`apk/loaf-ledger.apk` 13,431,701 字节，versionCode 22 |
 | Logcat 标签 `LoafLedger` | 开发时看一次识别 | 行内有 `request_id` |
 | 文件 `files/logs/loaf-ledger.log` | 手机上可分享的日志 | 设置页「导出日志」 |
 
