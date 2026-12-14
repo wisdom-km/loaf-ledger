@@ -25,7 +25,7 @@
 
 | 任务 | 读 |
 | --- | --- |
-| 改入库、合并、下架规则 | `PRD.md` 的 US-01 到 US-06，`ARCHITECTURE.md` 的依赖规则和数据模型 |
+| 改入库、合并、改品名、下架 | `PRD.md` 的 US-01 到 US-07，`ARCHITECTURE.md` 的依赖规则和数据模型 |
 | 改界面 | `ARCHITECTURE.md` 的禁止表。不要把规则写进 `ui/` |
 | 改火山引擎 | `ARCHITECTURE.md` 的端口，`app/.../adapters/ArkLabelReader.kt` |
 | 改日志 | `ARCHITECTURE.md` 日志节，`RULES.md` 的 L-01 起 |

@@ -1,5 +1,7 @@
 # 入库第一条路径
 
+这是 2026-12-14 第一次组装的记录。当前测试数字在 `AGENTS.md`。
+
 日期：2026-12-14
 
 环境：Windows，主机 DESKTOP-0GI64S8，`JAVA_HOME=D:\Andiord\jbr`，SDK `D:\DevAndroidSdk`。
