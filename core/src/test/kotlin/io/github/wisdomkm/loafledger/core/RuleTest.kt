@@ -339,6 +339,7 @@ class RuleTest {
         assertEquals("3 个需要下架", ReminderPlan.action(row, dayBefore))
         assertEquals("炖梨，3 个需要下架", ReminderPlan.line(row, dayBefore))
         assertEquals("这一天要下架 3 个", ReminderPlan.pullHeading(listOf(row)))
+        assertEquals("今天要下架 3 个", ReminderPlan.pullHeading(listOf(row), today = true))
         assertEquals("3 个今天到期，需要下架", ReminderPlan.action(row, row.expiry))
         assertEquals("3 个已经过期，需要下架", ReminderPlan.action(row, row.expiry.plusDays(1)))
         val early = batch("cake", LocalDate.parse("2026-12-25"), productName = "蛋糕")
