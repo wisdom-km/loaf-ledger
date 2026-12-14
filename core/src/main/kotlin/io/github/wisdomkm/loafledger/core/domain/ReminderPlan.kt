@@ -31,6 +31,14 @@ object ReminderPlan {
             .sortedBy { it.reminderAt }
     }
 
+    /** Still on the shelf after the reminder time, including ones whose notification already went out. */
+    fun arrived(batches: List<StoredBatch>, now: Instant): List<StoredBatch> {
+        return batches
+            .filter { it.status == ShelfStatus.ON_SHELF && it.reminderAt != null }
+            .filter { !it.reminderAt!!.isAfter(now) }
+            .sortedBy { it.reminderAt }
+    }
+
     fun upcoming(batches: List<StoredBatch>, now: Instant): Instant? {
         return batches
             .filter { it.status == ShelfStatus.ON_SHELF && it.reminderAt != null && !it.reminderSent }
