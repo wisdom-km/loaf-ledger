@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ProductBoard
@@ -78,11 +79,24 @@ fun DatesScreen(
                     }) { Text("不改了") }
                 }
             } else {
-                Text(name, style = MaterialTheme.typography.headlineMedium)
-                FilledTonalButton(
-                    onClick = { editing = true },
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) { Text("修改商品名") }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FilledTonalButton(
+                        onClick = { editing = true },
+                        modifier = Modifier.height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    ) { Text("改名") }
+                }
             }
         }
         Column(
