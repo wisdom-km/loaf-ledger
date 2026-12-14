@@ -5,7 +5,10 @@ import io.github.wisdomkm.loafledger.adapters.AndroidLog
 import io.github.wisdomkm.loafledger.adapters.ArkLabelReader
 import io.github.wisdomkm.loafledger.adapters.PhotoFiles
 import io.github.wisdomkm.loafledger.adapters.SettingsStore
+import io.github.wisdomkm.loafledger.adapters.ShopAlarms
 import io.github.wisdomkm.loafledger.adapters.SqliteBatchStore
+import io.github.wisdomkm.loafledger.core.application.GoodsName
+import io.github.wisdomkm.loafledger.core.application.SameGoods
 import io.github.wisdomkm.loafledger.core.application.ShelfEdit
 import io.github.wisdomkm.loafledger.core.application.StockIn
 import java.io.File
@@ -13,7 +16,7 @@ import java.time.Instant
 import java.util.UUID
 
 class AppGraph(context: Context) {
-    private val logger = AndroidLog(File(context.filesDir, "logs/loaf-ledger.log"))
+    val logger = AndroidLog(File(context.filesDir, "logs/loaf-ledger.log"))
     val store = SqliteBatchStore(context)
     val photos = PhotoFiles(context.filesDir)
     val settings = SettingsStore(context, logger)
@@ -24,6 +27,9 @@ class AppGraph(context: Context) {
         logger = logger,
     )
     val shelf = ShelfEdit(store, logger)
+    val sameGoods = SameGoods(store, logger)
+    val goodsName = GoodsName(store, logger)
     val reader = ArkLabelReader(photos, settings, logger)
+    val alarms = ShopAlarms(context, logger)
     val logFile: File = File(context.filesDir, "logs/loaf-ledger.log")
 }

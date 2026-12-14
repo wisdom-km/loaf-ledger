@@ -77,7 +77,7 @@ app/src/main/kotlin/.../composition         AppGraph
 
 ## 数据
 
-SQLite 文件名 `loaf-ledger.db`。表 `product` 和 `batch` 的语句在 `SqliteBatchStore`。版本是 1。没有迁移脚本。升级版本而不写迁移会抛错，不会删表。
+SQLite 文件名 `loaf-ledger.db`。表 `product` 和 `batch` 的语句在 `SqliteBatchStore`。版本是 5。升级只加列，不删行：2 加 `name_photo_path`，3 加 `reminder_at` 和 `reminder_sent`，4 加 `reminder_sound` 和 `reminder_vibrate`，5 加 `barcode` 和 `barcode_photo_path`。高于 5 又没有迁移脚本时会抛错，不会删表。手机上从 1 升到 5 的真实库还没有单独验过。
 
 照片在 `files/photos`。设置在 DataStore `ark_settings`。`android:allowBackup` 是 false，避免系统备份把密钥带走。
 
@@ -97,14 +97,20 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | --- | --- | --- |
 | label_read_skipped | WARN | 设置没填齐 |
 | label_read_failed | ERROR | 照片、网络或 HTTP 失败 |
-| label_read_retry | WARN | HTTP 400 后改用更短的请求 |
-| label_read_done | INFO | 解析完模型文本 |
+| label_read_retry | WARN | HTTP 400 后改用更短的请求，或去掉深度思考字段 |
+| label_read_done | INFO | 解析完模型文本。`shot` 是 name 或 date |
+| probe_retry | WARN | 连通测试遇到 HTTP 400 后改短请求 |
+| probe_done | INFO | 连通测试返回 2xx |
+| probe_failed | ERROR | 连通测试失败。只记 HTTP 码 |
 | stock_in_rejected | ERROR | 规则拒绝入库 |
 | stock_in_saved | INFO | 新开一批 |
 | stock_in_merged | INFO | 个数加上去 |
 | quantity_set / quantity_rejected | INFO / ERROR | 改个数 |
 | batch_removed | INFO | 下架 |
-| settings_saved | INFO | 只记三个值是否非空 |
+| settings_saved | INFO | 只记三个值是否非空，以及是否关闭深度思考 |
+| clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
+| reminder_scheduled | INFO | 排下一次提醒，只记钟点和是否准时 |
+| reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
 
 绝不记：apiKey、api_key、authorization、token、password、secret、key、整张照片、请求正文、响应正文。字段值里的换行会换成空格。
 

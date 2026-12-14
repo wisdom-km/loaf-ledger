@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.wisdomkm.loafledger"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 18
+        versionName = "0.2.16"
     }
 
     buildTypes {
@@ -50,5 +50,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.json)
     implementation(libs.coroutines.android)
+    implementation(libs.zxing)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
