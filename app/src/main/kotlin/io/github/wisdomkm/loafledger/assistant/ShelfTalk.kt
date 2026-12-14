@@ -12,7 +12,9 @@ import io.github.wisdomkm.loafledger.core.domain.HomeBoard
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
+import io.github.wisdomkm.loafledger.core.domain.ShelfAnswer
 import io.github.wisdomkm.loafledger.core.domain.ShelfBrief
+import io.github.wisdomkm.loafledger.core.domain.ShelfLookup
 import io.github.wisdomkm.loafledger.core.domain.ShelfQuestion
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
@@ -38,8 +40,10 @@ class ShelfTalk(private val graph: AppGraph) {
             return "好。以后 $requested 天内算快要过期，再往后算未过期。\n\n" + brief(today, requested)
         }
         val soon = graph.settings.readSoonDays()
-        if (ShelfQuestion.lists(last) && !ShelfQuestion.changes(last)) {
-            return brief(today, soon)
+        val names = onShelf().map { it.productName }
+        val lookup = answerFor(history, names)
+        if (lookup != null && !ShelfQuestion.changes(last)) {
+            return ShelfAnswer.text(onShelf(), today, soon, lookup)
         }
         val settings = graph.settings.read()
         if (!settings.ready) return "先到右上角的设置里填写火山引擎。"
@@ -59,18 +63,29 @@ class ShelfTalk(private val graph: AppGraph) {
                 fields = mapOf("actions" to turn.actions.size.toString()),
             ),
         )
-        if (ShelfQuestion.lists(last)) {
+        if (lookup != null) {
             val head = (applied.failures + applied.notes).joinToString("\n")
-            val tail = brief(today, graph.settings.readSoonDays())
+            val tail = ShelfAnswer.text(onShelf(), today, graph.settings.readSoonDays(), lookup)
             return if (head.isNotEmpty()) "$head\n\n$tail" else tail
         }
         val spoken = AgentReply.plain(turn.say)
+        val vague = spoken.isBlank() || spoken.trim('。', '！', '!', '.', ' ') == "好" ||
+            spoken.trim('。', '！', '!', '.', ' ') == "好的"
         return when {
             applied.failures.isNotEmpty() -> (applied.failures + applied.notes).joinToString("\n")
-            spoken.isNotBlank() -> spoken
+            spoken.isNotBlank() && !vague -> spoken
             applied.notes.isNotEmpty() -> applied.notes.joinToString("\n")
+            ShelfAnswer.asks(last) -> "这句没有对上。说一下品名，或问快要过期的有几个。"
             else -> "好。"
         }
+    }
+
+    private fun answerFor(history: List<Pair<Boolean, String>>, names: List<String>): ShelfLookup? {
+        val users = history.filter { it.first }.map { it.second.trim() }.filter { it.isNotEmpty() }
+        val last = users.lastOrNull().orEmpty()
+        ShelfAnswer.lookup(last, names)?.let { return it }
+        if (!ShelfAnswer.asksCount(last)) return null
+        return users.dropLast(1).asReversed().firstNotNullOfOrNull { ShelfAnswer.lookup(it, names) }
     }
 
     private suspend fun brief(today: LocalDate, soonDays: Int): String {
@@ -376,7 +391,9 @@ class ShelfTalk(private val graph: AppGraph) {
             $shelf
             只返回 JSON，不要写别的字：
             {"say":"给店主看的一句","actions":[{"op":"set_reminder","batch_id":"","name":"蛋糕","expiry":"2026-12-17","at":"","quantity":3}]}
-            say 只写一句短确认。不要自己列货，也不要分组。问哪些货到期时，say 留空，程序会按今天列出。
+            say 只回答店主这一句。不要列没问到的货，不要分组，不要把整架抄上。
+            问某个品有几个、问快要过期或没有过期有几个，程序会先答。这类话 say 留空，actions 为空。
+            不要只写「好」。没改到货时，说清缺的是品名还是哪一天。
             不要用井号、星号、编号、id、batch_id，也不要写 set_reminder 这类英文。
             op 只能是 set_reminder、clear_reminder、set_quantity、remove、set_soon_days、set_expiry、add_date、rename。
             店主把提醒时间说死了，就 set_reminder，at 用本地时间，例如 2026-12-16T20:00。只说「提醒我」、没说钟点时，at 留空，程序用到期前一天的钟点。

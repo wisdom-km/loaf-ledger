@@ -9,6 +9,7 @@ import io.github.wisdomkm.loafledger.core.domain.DateText
 import io.github.wisdomkm.loafledger.core.domain.KnownNames
 import io.github.wisdomkm.loafledger.core.domain.Due
 import io.github.wisdomkm.loafledger.core.domain.HomeBoard
+import io.github.wisdomkm.loafledger.core.domain.ShelfAnswer
 import io.github.wisdomkm.loafledger.core.domain.ShelfBrief
 import io.github.wisdomkm.loafledger.core.domain.ShelfQuestion
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
@@ -119,6 +120,57 @@ class RuleTest {
         assertTrue(text.contains("3 天内要到期 1 件"))
         assertTrue(text.contains("· 提醒 12月16日 20:00"))
         assertFalse(text.contains("更晚"))
+    }
+
+    @Test
+    fun answersOnlyTheGoodsTheQuestionNamed() {
+        val today = LocalDate.parse("2026-12-15")
+        val soonCake = batch("soon", LocalDate.parse("2026-12-17"), productName = "蛋糕")
+        val laterCake = batch("later", LocalDate.parse("2026-12-25"), productName = "蛋糕").copy(quantity = 1)
+        val laterBerry = batch("berry", LocalDate.parse("2026-12-25"), productName = "草莓蛋糕")
+        val rows = listOf(soonCake, laterCake, laterBerry)
+        val names = listOf("蛋糕", "草莓蛋糕")
+        val soonOnly = ShelfAnswer.text(
+            rows,
+            today,
+            3,
+            ShelfAnswer.lookup("帮我查看有几个商品快要过期的。", names)!!,
+        )
+        assertTrue(soonOnly.startsWith("快要过期的一共有 1 个。"))
+        assertTrue(soonOnly.contains("蛋糕"))
+        assertFalse(soonOnly.contains("草莓蛋糕"))
+        assertFalse(soonOnly.contains("未过期"))
+        val notExpired = ShelfAnswer.text(
+            rows,
+            today,
+            3,
+            ShelfAnswer.lookup("帮我查看有几个货没有过期的。", names)!!,
+        )
+        assertTrue(notExpired.startsWith("没有过期的一共有 3 个。"))
+        assertFalse(notExpired.contains("快要过期\n"))
+        val oneKind = ShelfAnswer.text(
+            rows,
+            today,
+            3,
+            ShelfAnswer.lookup("帮我查看蛋糕这个品有几个。", names)!!,
+        )
+        assertTrue(oneKind.startsWith("蛋糕一共有 2 个。"))
+        assertFalse(oneKind.contains("草莓蛋糕"))
+        assertFalse(oneKind.contains("未过期"))
+        val total = ShelfAnswer.text(
+            rows,
+            today,
+            3,
+            ShelfAnswer.lookup("帮我查蛋糕这个商品一共有几个。", names)!!,
+        )
+        assertEquals(oneKind, total)
+        assertNull(ShelfAnswer.lookup("有几个呀？", names))
+        assertTrue(ShelfAnswer.asksCount("有几个呀？"))
+        assertEquals(
+            "草莓蛋糕",
+            ShelfAnswer.lookup("草莓蛋糕一共有几个", names)!!.name,
+        )
+        assertNull(ShelfAnswer.lookup("把蛋糕下架", names))
     }
 
     @Test
