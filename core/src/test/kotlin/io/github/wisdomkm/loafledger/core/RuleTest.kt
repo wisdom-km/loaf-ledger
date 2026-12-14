@@ -290,14 +290,15 @@ class RuleTest {
 
     @Test
     fun saysToPullTheGoodsTheDayBefore() {
-        val row = batch("pear", LocalDate.parse("2026-12-20"), productName = "炖梨")
+        val row = batch("pear", LocalDate.parse("2026-12-20"), productName = "炖梨").copy(quantity = 3)
         val dayBefore = LocalDate.parse("2026-12-19")
-        assertEquals("需要下架", ReminderPlan.action(row, dayBefore))
-        assertEquals("炖梨，需要下架", ReminderPlan.line(row, dayBefore))
-        assertEquals("今天到期，需要下架", ReminderPlan.action(row, row.expiry))
-        assertEquals("已经过期，需要下架", ReminderPlan.action(row, row.expiry.plusDays(1)))
+        assertEquals("3 个需要下架", ReminderPlan.action(row, dayBefore))
+        assertEquals("炖梨，3 个需要下架", ReminderPlan.line(row, dayBefore))
+        assertEquals("这一天要下架 3 个", ReminderPlan.pullHeading(listOf(row)))
+        assertEquals("3 个今天到期，需要下架", ReminderPlan.action(row, row.expiry))
+        assertEquals("3 个已经过期，需要下架", ReminderPlan.action(row, row.expiry.plusDays(1)))
         val early = batch("cake", LocalDate.parse("2026-12-25"), productName = "蛋糕")
-        assertEquals("12月25日到期，需要下架", ReminderPlan.action(early, LocalDate.parse("2026-12-19")))
+        assertEquals("1 个，12月25日到期，需要下架", ReminderPlan.action(early, LocalDate.parse("2026-12-19")))
     }
 
     @Test

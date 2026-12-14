@@ -39,13 +39,19 @@ object ReminderPlan {
             .minOrNull()
     }
 
-    /** What the shopkeeper should do on [day] for this batch. The day before expiry is just 需要下架. */
+    /** Day total for the calendar heading. Counts pieces, not batches. */
+    fun pullHeading(batches: List<StoredBatch>): String {
+        return "这一天要下架 ${batches.sumOf { it.quantity }} 个"
+    }
+
+    /** What the shopkeeper should do on [day] for this batch. The count is how many to pull. */
     fun action(batch: StoredBatch, day: LocalDate): String {
+        val count = "${batch.quantity} 个"
         return when {
-            batch.expiry.isBefore(day) -> "已经过期，需要下架"
-            batch.expiry == day -> "今天到期，需要下架"
-            batch.expiry == day.plusDays(1) -> "需要下架"
-            else -> "${batch.expiry.monthValue}月${batch.expiry.dayOfMonth}日到期，需要下架"
+            batch.expiry.isBefore(day) -> "${count}已经过期，需要下架"
+            batch.expiry == day -> "${count}今天到期，需要下架"
+            batch.expiry == day.plusDays(1) -> "${count}需要下架"
+            else -> "$count，${batch.expiry.monthValue}月${batch.expiry.dayOfMonth}日到期，需要下架"
         }
     }
 

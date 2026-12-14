@@ -164,7 +164,7 @@ fun CalendarScreen(
         }
         if (inMonth && watches.isNotEmpty() && !(selected == today && todayQuiet)) {
             Text(
-                "这一天要提醒",
+                ReminderPlan.pullHeading(watches),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
@@ -194,6 +194,8 @@ fun CalendarScreen(
                             Text(batch.productName, style = MaterialTheme.typography.titleLarge)
                         }
                         Text(ReminderPlan.action(batch, selected), style = MaterialTheme.typography.titleMedium)
+                        Text("${batch.expiry} 到期")
+                        Text(stockedCaption(batch.stockedAt))
                         Text(batch.reminderAt?.let { reminderCaption(it) } ?: "提醒")
                     }
                 }
