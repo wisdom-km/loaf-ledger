@@ -35,10 +35,11 @@
 ## 目录
 
 ```
-core/src/main/kotlin/.../core/domain        日期、品名、分组、模型回复解析
-core/src/main/kotlin/.../core/application   端口和用例
+core/src/main/kotlin/.../core/domain        日期、品名、条码、分组、模型回复解析
+core/src/main/kotlin/.../core/application   端口和用例：入库、改个数、再记一批、改品名
 core/src/test/kotlin                        规则测试和内存账本
-app/src/main/kotlin/.../adapters            SQLite、火山引擎、照片、日志文件、设置
+app/src/main/kotlin/.../adapters            SQLite、火山引擎、条码解码、闹铃、日志文件、设置
+app/src/main/kotlin/.../assistant           文字助手。只调用已有用例，不自己入库
 app/src/main/kotlin/.../ui                  Compose 界面
 app/src/main/kotlin/.../composition         AppGraph
 ```
@@ -64,14 +65,15 @@ app/src/main/kotlin/.../composition         AppGraph
 | F-04 | 日志写密钥、整张照片、接口正文 | 密钥和照片会随日志离开手机 | LogLine 去掉密钥字段名；review |
 | F-05 | 建 utils / helpers | 没人知道该放哪 | ArchitectureTest |
 
-文件硬上限：一个源文件 400 行。超过就拆。豁免要写 ADR。
+文件硬上限：一个源文件 400 行。超过就拆。豁免要写 ADR。`LedgerModel.kt` 已经超过，还没拆，也没有豁免。
 
 ## 端口
 
 - `BatchStore`：内存实现用于测试，SQLite 实现在手机上。
 - `AppLogger`：core 只认这个接口。手机上同时写 Logcat 和文件。
-- 读包装：`ArkLabelReader` 在适配器里。core 只解析已经返回的文本 `LabelReply`。换服务商时换这个适配器。
-- 设置：`SettingsStore`。以后若要换存储，仍从这里读地址、模型和密钥。
+- 读包装：`ArkLabelReader` 在适配器里。core 只解析已经返回的文本 `LabelReply`。换服务商时换这个适配器。条码先用 `BarcodeImage` 在本机解，解不出再问模型。
+- 闹铃：`ShopAlarms` 在适配器里。core 的 `ReminderPlan` 只决定哪一批到点、通知写什么。
+- 设置：`SettingsStore`。以后若要换存储，仍从这里读地址、模型和密钥。默认钟点也在这里，设置页不再提供修改。
 
 系统日历、云同步、账本文件导入没有适配器代码。`FileBackup` 只提供拷贝和恢复，给以后的导出用，界面还没接。
 
@@ -98,7 +100,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | label_read_skipped | WARN | 设置没填齐 |
 | label_read_failed | ERROR | 照片、网络或 HTTP 失败 |
 | label_read_retry | WARN | HTTP 400 后改用更短的请求，或去掉深度思考字段 |
-| label_read_done | INFO | 解析完模型文本。`shot` 是 name 或 date |
+| label_read_done | INFO | 解析完模型文本。`shot` 是 name、date 或 barcode。条码只记有没有认到，不记数字 |
 | probe_retry | WARN | 连通测试遇到 HTTP 400 后改短请求 |
 | probe_done | INFO | 连通测试返回 2xx |
 | probe_failed | ERROR | 连通测试失败。只记 HTTP 码 |
@@ -111,8 +113,14 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
 | reminder_scheduled | INFO | 排下一次提醒，只记钟点和是否准时 |
 | reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
+| reminder_set | INFO / ERROR | 改或取消某一批的提醒。只记 batch_id |
+| name_renamed | INFO | 改品名。只记改了几条，不记新名字和条码 |
+| soon_window_saved | INFO | 保存几天内算快要过期。只记天数 |
+| same_date_added / same_date_merged / batch_revised | INFO | 再记一批，或改到期日和个数。只记 batch_id 和个数 |
+| revise_rejected / revise_missing | ERROR | 再记一批或修改被拒绝 |
+| agent_done | INFO | 助手回合结束。只记动作条数，不记原话 |
 
-绝不记：apiKey、api_key、authorization、token、password、secret、key、整张照片、请求正文、响应正文。字段值里的换行会换成空格。
+绝不记：apiKey、api_key、authorization、token、password、secret、key、整张照片、请求正文、响应正文、品名、条码数字。字段值里的换行会换成空格。
 
 日志去哪：Logcat 标签 `LoafLedger`，以及 `files/logs/loaf-ledger.log`。超过约 1MB 时改名为 `loaf-ledger.log.1`，只留一份旧文件。谁看：开发和店主导出的那份文件。保留多久：未定标，目前只靠这一次轮转。
 
@@ -128,11 +136,11 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 | 编号 | 工具 | 内容 | 状态 |
 | --- | --- | --- | --- |
-| C-01 | GitHub Actions `check` | `:core:test` | 已写工作流。第一次远端结果要等推上去之后 |
-| C-02 | 分支保护 | main 只经 PR | 未落地 |
-| C-03 | 密钥推送保护 | GitHub push protection | 未落地 |
+| C-01 | GitHub Actions `check` | `:core:test` | PR 1 的 `core` 已通过 |
+| C-02 | 分支保护 | main 只经 PR，并要求 `core`。禁止强推和删除 | 规则集 29479407，已生效 |
+| C-03 | 密钥推送保护 | GitHub secret scanning 与 push protection | 已开启 |
 
-本地全绿不等于 C-02 和 C-03 已经生效。
+本地全绿仍然要等 C-01 在该 PR 上通过，才能合进 main。
 
 ## 开发命令
 
