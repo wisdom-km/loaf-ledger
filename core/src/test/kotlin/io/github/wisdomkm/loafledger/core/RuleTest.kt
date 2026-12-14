@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.core
 
 import io.github.wisdomkm.loafledger.core.application.ShelfEdit
 import io.github.wisdomkm.loafledger.core.domain.AgentReply
+import io.github.wisdomkm.loafledger.core.domain.BatchPick
 import io.github.wisdomkm.loafledger.core.domain.ClockText
 import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
 import io.github.wisdomkm.loafledger.core.domain.DateText
@@ -286,6 +287,49 @@ class RuleTest {
         assertFalse(keys.contains("set_reminder"))
         assertFalse(keys.contains("batch_id"))
         assertTrue(keys.contains("已记下"))
+    }
+
+    @Test
+    fun readsANewDateAndANewName() {
+        val turn = AgentReply.parse(
+            """{"say":"好","actions":[{"op":"add_date","name":"蛋糕","expiry":"2026-12-30","quantity":2},{"op":"set_reminder","name":"蛋糕","expiry":"2026-12-17","at":"","quantity":3},{"op":"rename","name":"蛋糕","to":"草莓蛋糕"}]}""",
+        )
+        assertEquals("add_date", turn.actions[0].op)
+        assertEquals("2026-12-30", turn.actions[0].expiry)
+        assertEquals(2, turn.actions[0].quantity)
+        assertEquals("", turn.actions[1].at)
+        assertEquals(3, turn.actions[1].quantity)
+        assertEquals("草莓蛋糕", turn.actions[2].to)
+        val spoken = AgentReply.plain("add_date set_expiry rename remove 已记下")
+        assertFalse(spoken.contains("add_date"))
+        assertFalse(spoken.contains("set_expiry"))
+        assertFalse(spoken.contains("rename"))
+        assertFalse(spoken.contains("remove"))
+        assertTrue(spoken.contains("已记下"))
+    }
+
+    @Test
+    fun asksWhichDayWhenTwoBatchesShareAName() {
+        val rows = listOf(
+            batch("a", LocalDate.parse("2026-12-17"), productName = "蛋糕"),
+            batch("b", LocalDate.parse("2026-12-25"), productName = "蛋糕"),
+            batch("c", LocalDate.parse("2026-12-20"), productName = "草莓蛋糕"),
+            batch("d", LocalDate.parse("2026-12-17"), productName = "蛋糕"),
+        )
+        val many = BatchPick.match(rows.filter { it.id != "d" }, "蛋糕", null)
+        assertTrue(many is BatchPick.Match.Many)
+        assertEquals(
+            listOf(LocalDate.parse("2026-12-17"), LocalDate.parse("2026-12-25")),
+            (many as BatchPick.Match.Many).dates,
+        )
+        val one = BatchPick.match(rows, "蛋糕", LocalDate.parse("2026-12-25"))
+        assertEquals("b", (one as BatchPick.Match.One).batch.id)
+        assertTrue(BatchPick.match(rows, "面包", null) is BatchPick.Match.None)
+        val berry = BatchPick.match(rows, "草莓蛋糕", null)
+        assertEquals("c", (berry as BatchPick.Match.One).batch.id)
+        val sameDay = BatchPick.match(rows.filter { it.id != "b" }, "蛋糕", LocalDate.parse("2026-12-17"))
+        assertTrue(sameDay is BatchPick.Match.SameDay)
+        assertEquals(2, (sameDay as BatchPick.Match.SameDay).count)
     }
 
     @Test

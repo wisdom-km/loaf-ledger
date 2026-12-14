@@ -39,7 +39,7 @@ core/src/main/kotlin/.../core/domain        日期、品名、条码、分组、
 core/src/main/kotlin/.../core/application   端口和用例：入库、改个数、再记一批、改品名
 core/src/test/kotlin                        规则测试和内存账本
 app/src/main/kotlin/.../adapters            SQLite、火山引擎、条码解码、闹铃、日志文件、设置
-app/src/main/kotlin/.../assistant           文字助手。只调用已有用例，不自己入库
+app/src/main/kotlin/.../assistant           文字助手。只调用已有用例。可改提醒、个数、到期日、品名，或给已有品名再记一天。不能凭空入库
 app/src/main/kotlin/.../ui                  Compose 界面
 app/src/main/kotlin/.../composition         AppGraph
 ```

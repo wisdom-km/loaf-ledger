@@ -6,6 +6,8 @@ data class AgentAction(
     val name: String = "",
     val at: String = "",
     val quantity: Int = -1,
+    val expiry: String = "",
+    val to: String = "",
 )
 
 data class AgentTurn(val say: String, val actions: List<AgentAction>)
@@ -18,6 +20,8 @@ object AgentReply {
     private val name = Regex(""""name"\s*:\s*"((?:\\.|[^"\\])*)"""")
     private val at = Regex(""""at"\s*:\s*"([^"]*)"""")
     private val quantity = Regex(""""quantity"\s*:\s*(\d+)""")
+    private val expiry = Regex(""""expiry"\s*:\s*"([^"]*)"""")
+    private val to = Regex(""""to"\s*:\s*"((?:\\.|[^"\\])*)"""")
 
     fun parse(content: String): AgentTurn {
         val text = say.find(content)?.groupValues?.get(1)?.let(::unescape)
@@ -29,6 +33,8 @@ object AgentReply {
                 name = name.find(raw)?.groupValues?.get(1)?.let(::unescape).orEmpty(),
                 at = at.find(raw)?.groupValues?.get(1).orEmpty(),
                 quantity = quantity.find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: -1,
+                expiry = expiry.find(raw)?.groupValues?.get(1).orEmpty(),
+                to = to.find(raw)?.groupValues?.get(1)?.let(::unescape).orEmpty(),
             )
         }.filter { it.op.isNotBlank() }.toList()
         if (text == null) return AgentTurn(content.trim(), emptyList())
@@ -39,7 +45,9 @@ object AgentReply {
     fun plain(say: String): String {
         val labeled = Regex("(?i)id\\s*[=:：]\\s*[0-9a-fA-F-]+")
         val uuid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
-        val keys = Regex("(?i)\\b(batch_id|set_reminder|clear_reminder|set_quantity|set_soon_days)\\b")
+        val keys = Regex(
+            "(?i)\\b(batch_id|set_reminder|clear_reminder|set_quantity|set_soon_days|set_expiry|add_date|rename|remove)\\b",
+        )
         return say
             .replace(labeled, "")
             .replace(uuid, "")
