@@ -42,35 +42,60 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val appContext = context.applicationContext
+        val wave = intent.getIntExtra("wave", 0)
+        val preset = intent.getStringExtra("text").orEmpty()
+        val sound = intent.getStringExtra("sound").orEmpty()
+        val vibrate = intent.getBooleanExtra("vibrate", true)
         Thread {
             try {
-                val graph = (appContext as LoafApp).graph
-                val wave = intent.getIntExtra("wave", 0)
-                val preset = intent.getStringExtra("text").orEmpty()
-                val clock = runBlocking { graph.settings.readClock() }
-                val requestId = UUID.randomUUID().toString()
-                if (wave > 0 && preset.isNotBlank()) {
-                    val sound = intent.getStringExtra("sound").orEmpty()
-                    val vibrate = intent.getBooleanExtra("vibrate", true)
-                    showReminder(appContext, listOf(preset), graph, requestId, vibrate, wave, alarmSound(sound))
-                } else {
-                    val now = Instant.now()
-                    val today = LocalDate.now()
-                    val due = ReminderPlan.pending(graph.store.all(), now)
-                    val lines = due.map { ReminderPlan.line(it, today) }
-                    val sound = due.firstOrNull()?.reminderSound.orEmpty()
-                    val vibrate = due.isEmpty() || due.any { it.reminderVibrate }
-                    showReminder(appContext, lines, graph, requestId, vibrate, wave, alarmSound(sound))
-                    due.forEach { graph.shelf.markReminderSent(it.id) }
-                    if (lines.isNotEmpty()) {
-                        graph.alarms.snooze(clock, System.currentTimeMillis(), lines.joinToString("\n"), sound, vibrate)
-                    }
-                    armFromStore(graph)
-                }
+                deliverReminder(appContext, wave, preset, sound, vibrate)
             } finally {
                 pending.finish()
             }
         }.start()
+    }
+}
+
+/** Posts the due reminder and arms the next one. Safe to call from the open app and from the alarm. */
+fun deliverReminder(
+    context: Context,
+    wave: Int = 0,
+    preset: String = "",
+    soundExtra: String = "",
+    vibrateExtra: Boolean = true,
+) {
+    val appContext = context.applicationContext
+    val graph = (appContext as LoafApp).graph
+    val requestId = UUID.randomUUID().toString()
+    try {
+        val clock = runBlocking { graph.settings.readClock() }
+        if (wave > 0 && preset.isNotBlank()) {
+            showReminder(appContext, listOf(preset), graph, requestId, vibrateExtra, wave, alarmSound(soundExtra))
+        } else {
+            val now = Instant.now()
+            val today = LocalDate.now()
+            val due = ReminderPlan.pending(graph.store.all(), now)
+            val lines = due.map { ReminderPlan.line(it, today) }
+            val sound = due.firstOrNull()?.reminderSound.orEmpty()
+            val vibrate = due.isEmpty() || due.any { it.reminderVibrate }
+            val posted = showReminder(appContext, lines, graph, requestId, vibrate, wave, alarmSound(sound))
+            if (lines.isNotEmpty() && !posted) return
+            due.forEach { graph.shelf.markReminderSent(it.id) }
+            if (lines.isNotEmpty()) {
+                graph.alarms.snooze(clock, System.currentTimeMillis(), lines.joinToString("\n"), sound, vibrate)
+            }
+            armFromStore(graph)
+        }
+    } catch (error: Exception) {
+        graph.logger.log(
+            LogEvent(
+                level = LogLevel.ERROR,
+                event = "reminder_failed",
+                requestId = requestId,
+                module = "reminder",
+                fields = mapOf("error" to error.javaClass.simpleName),
+            ),
+        )
     }
 }
 
@@ -99,7 +124,7 @@ private fun showReminder(
     vibrate: Boolean,
     wave: Int,
     ringtone: android.net.Uri,
-) {
+): Boolean {
     graph.logger.log(
         LogEvent(
             level = LogLevel.INFO,
@@ -109,14 +134,28 @@ private fun showReminder(
             fields = mapOf("count" to lines.size.toString(), "wave" to wave.toString()),
         ),
     )
-    if (lines.isEmpty()) return
-    if (Build.VERSION.SDK_INT >= 33 &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        return
+    if (lines.isEmpty()) return false
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val blocked = when {
+        manager == null -> "manager"
+        Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED -> "permission"
+        !manager.areNotificationsEnabled() -> "disabled"
+        else -> ""
     }
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    if (manager == null || blocked.isNotEmpty()) {
+        graph.logger.log(
+            LogEvent(
+                level = LogLevel.ERROR,
+                event = "reminder_blocked",
+                requestId = requestId,
+                module = "reminder",
+                fields = mapOf("reason" to blocked.ifBlank { "manager" }),
+            ),
+        )
+        return false
+    }
     val sound = ringtone
     val pulse = longArrayOf(0, 500, 200, 500, 200, 800)
     if (Build.VERSION.SDK_INT >= 26) {
@@ -158,6 +197,7 @@ private fun showReminder(
         .setContentIntent(open)
         .build()
     manager.notify(1, notice)
+    return true
 }
 
 private fun alarmSound(stored: String): android.net.Uri {
