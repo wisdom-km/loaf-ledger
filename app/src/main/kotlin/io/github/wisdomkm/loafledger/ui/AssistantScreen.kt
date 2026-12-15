@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
@@ -25,9 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -42,8 +47,17 @@ fun AssistantScreen(
     onSettings: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
+    var elapsed by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(busy) {
+        elapsed = 0
+        if (!busy) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            elapsed += 1
+        }
+    }
     LaunchedEffect(lines.size, busy, imeOpen) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
     }
@@ -84,13 +98,18 @@ fun AssistantScreen(
                         if (line.mine) {
                             Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                         } else {
-                            ReplyBody(line.text)
+                            Column {
+                                if (line.thought.isNotBlank()) ThoughtBlock(line.thought)
+                                ReplyBody(line.text)
+                            }
                         }
                     }
                 }
             }
             if (busy) {
-                item { Text("正在看架上的货…") }
+                item {
+                    Text(if (elapsed == 0) "正在思考中" else "正在思考中 · ${elapsed}秒")
+                }
             }
         }
         OutlinedTextField(
@@ -117,6 +136,20 @@ fun AssistantScreen(
                 null
             },
         )
+    }
+}
+
+@Composable
+private fun ThoughtBlock(text: String) {
+    Column(
+        Modifier
+            .heightIn(max = 160.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp)
+            .padding(top = 10.dp),
+    ) {
+        Text("思考", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

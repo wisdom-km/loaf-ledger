@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.core.domain
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 
 object ReminderWhen {
@@ -31,11 +32,19 @@ object ReminderPlan {
             .sortedBy { it.reminderAt }
     }
 
-    /** Still on the shelf after the reminder time, including ones whose notification already went out. */
-    fun arrived(batches: List<StoredBatch>, now: Instant): List<StoredBatch> {
+    /**
+     * Still on the shelf, and the reminder day is today or earlier.
+     * A later clock on the same day is included. The notification itself still waits for that clock.
+     */
+    fun arrived(
+        batches: List<StoredBatch>,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<StoredBatch> {
+        val today = now.atZone(zone).toLocalDate()
         return batches
             .filter { it.status == ShelfStatus.ON_SHELF && it.reminderAt != null }
-            .filter { !it.reminderAt!!.isAfter(now) }
+            .filter { !it.reminderAt!!.atZone(zone).toLocalDate().isAfter(today) }
             .sortedBy { it.reminderAt }
     }
 

@@ -23,6 +23,9 @@ data class LabelRead(
     val barcode: String = "",
 )
 
+/** What the assistant model returned. Reasoning is not logged. */
+data class ModelReply(val content: String = "", val reasoning: String = "", val reached: Boolean = false)
+
 class ArkLabelReader(
     private val photos: PhotoFiles,
     private val settings: SettingsStore,
@@ -31,6 +34,7 @@ class ArkLabelReader(
         .callTimeout(60, TimeUnit.SECONDS)
         .build(),
 ) {
+    private val talkClient = client.newBuilder().callTimeout(120, TimeUnit.SECONDS).build()
     suspend fun readName(path: String, requestId: String): LabelRead {
         return readShot(path, requestId, shot = "name", prompt = NAME_PROMPT, take = Take.NAME)
     }
@@ -43,21 +47,21 @@ class ArkLabelReader(
         return readShot(path, requestId, shot = "barcode", prompt = BARCODE_PROMPT, take = Take.BARCODE)
     }
 
-    suspend fun complete(prompt: String, requestId: String): String {
+    suspend fun complete(prompt: String, requestId: String): ModelReply {
         val current = settings.read()
-        if (!current.ready) return ""
-        val response = talk(current, prompt)
-        if (response.code == 400 && current.thinkingDisabled) {
+        if (!current.ready) return ModelReply()
+        val response = talk(current, prompt, sendThinkingOff = false)
+        if (response.code == 400) {
             log(LogLevel.WARN, "agent_retry", requestId, mapOf("http" to "400", "drop" to "thinking"))
-            val again = talk(current, prompt, sendThinkingOff = false)
-            if (again.error != null || again.code !in 200..299) return ""
-            return again.content
+            val again = talk(current, prompt, sendThinkingOff = true)
+            if (again.error != null || again.code !in 200..299) return ModelReply()
+            return ModelReply(again.content, again.reasoning, reached = true)
         }
         if (response.error != null || response.code !in 200..299) {
             log(LogLevel.ERROR, "agent_failed", requestId, mapOf("http" to response.code.toString()))
-            return ""
+            return ModelReply()
         }
-        return response.content
+        return ModelReply(response.content, response.reasoning, reached = true)
     }
 
     suspend fun probe(draft: ArkSettings, requestId: String): String {
@@ -144,31 +148,31 @@ class ArkLabelReader(
         )
     }
 
-    private fun talk(settings: ArkSettings, prompt: String, sendThinkingOff: Boolean = settings.thinkingDisabled): HttpRead {
+    private fun talk(settings: ArkSettings, prompt: String, sendThinkingOff: Boolean): HttpRead {
         val body = JSONObject()
             .put("model", settings.model.trim())
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             .put("temperature", 0.2)
-            .put("max_tokens", 700)
-        if (sendThinkingOff) body.put("thinking", JSONObject().put("type", "disabled"))
+            .put("max_tokens", if (sendThinkingOff) 900 else 4096)
+            .put("thinking", JSONObject().put("type", if (sendThinkingOff) "disabled" else "enabled"))
         val request = Request.Builder()
             .url(settings.endpoint())
             .header("Authorization", "Bearer ${settings.apiKey.trim()}")
             .post(body.toString().toRequestBody(JSON))
             .build()
         return try {
-            client.newCall(request).execute().use { response ->
+            talkClient.newCall(request).execute().use { response ->
                 val textBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) return HttpRead(response.code, "", IOException("http"))
-                val reply = try {
-                    assistantText(textBody)
+                if (!response.isSuccessful) return HttpRead(response.code, "", "", IOException("http"))
+                try {
+                    val message = JSONObject(textBody).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    HttpRead(response.code, contentOf(message), message.optString("reasoning_content").trim(), null)
                 } catch (error: JSONException) {
-                    return HttpRead(response.code, "", error)
+                    HttpRead(response.code, "", "", error)
                 }
-                HttpRead(response.code, reply, null)
             }
         } catch (error: IOException) {
-            HttpRead(0, "", error)
+            HttpRead(0, "", "", error)
         }
     }
 
@@ -230,21 +234,26 @@ class ArkLabelReader(
         return try {
             client.newCall(request).execute().use { response ->
                 val textBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) return HttpRead(response.code, "", IOException("http"))
+                if (!response.isSuccessful) return HttpRead(response.code, "", error = IOException("http"))
                 val reply = try {
                     assistantText(textBody)
                 } catch (error: JSONException) {
-                    return HttpRead(response.code, "", error)
+                    return HttpRead(response.code, "", error = error)
                 }
-                HttpRead(response.code, reply, null)
+                HttpRead(response.code, reply, error = null)
             }
         } catch (error: IOException) {
-            HttpRead(0, "", error)
+            HttpRead(0, "", error = error)
         }
     }
 
     private fun assistantText(raw: String): String {
         val message = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        return contentOf(message)
+    }
+
+    private fun contentOf(message: JSONObject): String {
+        if (!message.has("content") || message.isNull("content")) return ""
         return when (val content = message.get("content")) {
             is String -> content
             is JSONArray -> buildString {
@@ -273,7 +282,12 @@ class ArkLabelReader(
         logger.log(LogEvent(level, event, requestId, "ark", fields))
     }
 
-    private data class HttpRead(val code: Int, val content: String, val error: Exception?)
+    private data class HttpRead(
+        val code: Int,
+        val content: String,
+        val reasoning: String = "",
+        val error: Exception?,
+    )
 
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()

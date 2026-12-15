@@ -87,7 +87,7 @@ sealed interface Screen {
     data class Remind(val batchId: String) : Screen
 }
 
-data class ChatLine(val mine: Boolean, val text: String)
+data class ChatLine(val mine: Boolean, val text: String, val thought: String = "")
 
 private data class Held(val path: String, val text: String, val note: String)
 
@@ -157,12 +157,11 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
 
     private fun publishPull() {
         viewModelScope.launch {
-            val today = LocalDate.now()
             val due = withContext(Dispatchers.IO) {
                 ReminderPlan.arrived(graph.store.all(), Instant.now())
             }.filter { it.id !in hiddenPull }
             shownPull = due.map { it.id }
-            _pullLines.value = due.map { ReminderPlan.line(it, today) }
+            _pullLines.value = due.map { "${it.productName}，${it.quantity} 个" }
             if (due.isNotEmpty()) {
                 graph.logger.log(
                     LogEvent(
@@ -240,8 +239,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         _chat.value = _chat.value + ChatLine(mine = true, text = line)
         viewModelScope.launch {
             _busy.value = true
-            val say = withContext(Dispatchers.IO) { talk.turn(_chat.value.map { it.mine to it.text }, focusName) }
-            _chat.value = _chat.value + ChatLine(mine = false, text = say)
+            val reply = withContext(Dispatchers.IO) { talk.turn(_chat.value.map { it.mine to it.text }, focusName) }
+            _chat.value = _chat.value + ChatLine(mine = false, text = reply.text, thought = reply.thought)
             armNext()
             refresh()
             _busy.value = false

@@ -12,10 +12,6 @@ import io.github.wisdomkm.loafledger.core.domain.HomeBoard
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
-import io.github.wisdomkm.loafledger.core.domain.ShelfAnswer
-import io.github.wisdomkm.loafledger.core.domain.ShelfBrief
-import io.github.wisdomkm.loafledger.core.domain.ShelfLookup
-import io.github.wisdomkm.loafledger.core.domain.ShelfQuestion
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -29,29 +25,29 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
 
+data class TalkReply(val text: String, val thought: String = "")
+
 class ShelfTalk(private val graph: AppGraph) {
-    suspend fun turn(history: List<Pair<Boolean, String>>, focus: String?): String {
+    suspend fun turn(history: List<Pair<Boolean, String>>, focus: String?): TalkReply {
         val last = history.lastOrNull { it.first }?.second?.trim().orEmpty()
         val today = LocalDate.now()
         val requested = SoonWindow.asked(last)
         if (requested != null) {
-            if (requested !in 1..SoonWindow.MAX) return "天数用 1 到 ${SoonWindow.MAX}。"
+            if (requested !in 1..SoonWindow.MAX) return TalkReply("天数用 1 到 ${SoonWindow.MAX}。")
             graph.settings.writeSoonDays(requested)
-            return "好。以后 $requested 天内算快要过期，再往后算未过期。\n\n" + brief(today, requested)
-        }
-        val soon = graph.settings.readSoonDays()
-        val names = onShelf().map { it.productName }
-        val lookup = answerFor(history, names)
-        if (lookup != null && !ShelfQuestion.changes(last)) {
-            return ShelfAnswer.text(onShelf(), today, soon, lookup)
+            return TalkReply("好。以后 $requested 天内算快要过期，再往后算未过期。")
         }
         val settings = graph.settings.read()
-        if (!settings.ready) return "先到右上角的设置里填写火山引擎。"
+        if (!settings.ready) return TalkReply("先到右上角的设置里填写火山引擎。")
+        val soon = graph.settings.readSoonDays()
         val rows = onShelf()
         val requestId = UUID.randomUUID().toString()
-        val raw = graph.reader.complete(prompt(history, focus, rows, today, soon), requestId)
-        if (raw.isBlank()) return "这次没有连上。可以过一会儿再问。编号 $requestId"
-        val turn = AgentReply.parse(raw)
+        val reply = graph.reader.complete(prompt(history, focus, rows, today, soon), requestId)
+        if (!reply.reached) return TalkReply("这次没有连上。可以过一会儿再问。编号 $requestId")
+        if (reply.content.isBlank()) {
+            return TalkReply("这次没有答上来。可以再说一遍。编号 $requestId", reply.reasoning)
+        }
+        val turn = AgentReply.parse(reply.content)
         val clock = graph.settings.readClock()
         val applied = apply(turn.actions, requestId, clock)
         graph.logger.log(
@@ -60,36 +56,21 @@ class ShelfTalk(private val graph: AppGraph) {
                 event = "agent_done",
                 requestId = requestId,
                 module = "agent",
-                fields = mapOf("actions" to turn.actions.size.toString()),
+                fields = mapOf(
+                    "actions" to turn.actions.size.toString(),
+                    "thought" to reply.reasoning.isNotBlank().toString(),
+                ),
             ),
         )
-        if (lookup != null) {
-            val head = (applied.failures + applied.notes).joinToString("\n")
-            val tail = ShelfAnswer.text(onShelf(), today, graph.settings.readSoonDays(), lookup)
-            return if (head.isNotEmpty()) "$head\n\n$tail" else tail
-        }
         val spoken = AgentReply.plain(turn.say)
-        val vague = spoken.isBlank() || spoken.trim('。', '！', '!', '.', ' ') == "好" ||
-            spoken.trim('。', '！', '!', '.', ' ') == "好的"
-        return when {
-            applied.failures.isNotEmpty() -> (applied.failures + applied.notes).joinToString("\n")
-            spoken.isNotBlank() && !vague -> spoken
-            applied.notes.isNotEmpty() -> applied.notes.joinToString("\n")
-            ShelfAnswer.asks(last) -> "这句没有对上。说一下品名，或问快要过期的有几个。"
+        val notes = (applied.failures + applied.notes).joinToString("\n")
+        val text = when {
+            notes.isNotEmpty() && spoken.isNotBlank() -> "$notes\n\n$spoken"
+            notes.isNotEmpty() -> notes
+            spoken.isNotBlank() -> spoken
             else -> "好。"
         }
-    }
-
-    private fun answerFor(history: List<Pair<Boolean, String>>, names: List<String>): ShelfLookup? {
-        val users = history.filter { it.first }.map { it.second.trim() }.filter { it.isNotEmpty() }
-        val last = users.lastOrNull().orEmpty()
-        ShelfAnswer.lookup(last, names)?.let { return it }
-        if (!ShelfAnswer.asksCount(last)) return null
-        return users.dropLast(1).asReversed().firstNotNullOfOrNull { ShelfAnswer.lookup(it, names) }
-    }
-
-    private suspend fun brief(today: LocalDate, soonDays: Int): String {
-        return ShelfBrief.text(HomeBoard.sections(graph.store.all(), today, soonDays), today, soonDays)
+        return TalkReply(text, reply.reasoning)
     }
 
     private fun onShelf(): List<StoredBatch> {
@@ -385,14 +366,14 @@ class ShelfTalk(private val graph: AppGraph) {
         }
         return """
             你是留期里的店员助手。只根据下面的在架货说话，不要编造货。
-            今天是 $today。$soonDays 天内算快要过期，再往后算未过期。状态是程序按今天算好的，不要自己比较日期，不要写更晚。
+            今天是 $today。$soonDays 天内算快要过期，再往后算未过期。状态只是按今天分组，店主指定了日期时，用到期日去比，不要用状态词代替。
             $looking
             在架：
             $shelf
             只返回 JSON，不要写别的字：
             {"say":"给店主看的一句","actions":[{"op":"set_reminder","batch_id":"","name":"蛋糕","expiry":"2026-12-17","at":"","quantity":3}]}
-            say 只回答店主这一句。不要列没问到的货，不要分组，不要把整架抄上。
-            问某个品有几个、问快要过期或没有过期有几个，程序会先答。这类话 say 留空，actions 为空。
+            先想清楚再写 say。say 只回答店主这一句，不要列没问到的货。
+            提问时 actions 为空，答案写在 say。要改货才填 actions。
             不要只写「好」。没改到货时，说清缺的是品名还是哪一天。
             不要用井号、星号、编号、id、batch_id，也不要写 set_reminder 这类英文。
             op 只能是 set_reminder、clear_reminder、set_quantity、remove、set_soon_days、set_expiry、add_date、rename。

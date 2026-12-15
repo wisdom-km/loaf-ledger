@@ -113,7 +113,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
 | reminder_scheduled | INFO | 排下一次提醒。`at` 是钟点，`exact` 是能否准时，`mode` 是 clock、exact 或 idle |
 | reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
-| pull_notice | INFO | 打开应用或到点时弹出还要下架的批次。只记条数，不记品名 |
+| pull_notice | INFO | 打开应用或到点时弹出还要下架的批次。提醒日是今天或更早的都算。只记条数，不记品名 |
 | reminder_blocked | ERROR | 到点了但通知被系统挡住。`reason` 是 permission、disabled 或 manager |
 | reminder_failed | ERROR | 到点处理抛错。只记异常类名 |
 | reminder_set | INFO / ERROR | 改或取消某一批的提醒。只记 batch_id |
@@ -121,7 +121,9 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | soon_window_saved | INFO | 保存几天内算快要过期。只记天数 |
 | same_date_added / same_date_merged / batch_revised | INFO | 再记一批，或改到期日和个数。只记 batch_id 和个数 |
 | revise_rejected / revise_missing | ERROR | 再记一批或修改被拒绝 |
-| agent_done | INFO | 助手回合结束。只记动作条数，不记原话 |
+| agent_retry | WARN | 助手请求 HTTP 400 后关掉深度思考再试一次。只记 `drop=thinking` |
+| agent_failed | ERROR | 助手没连上。只记 HTTP 码 |
+| agent_done | INFO | 助手回合结束。只记动作条数，以及 `thought` 是 true 还是 false。不记思维链、原话和品名 |
 
 绝不记：apiKey、api_key、authorization、token、password、secret、key、整张照片、请求正文、响应正文、品名、条码数字。字段值里的换行会换成空格。
 

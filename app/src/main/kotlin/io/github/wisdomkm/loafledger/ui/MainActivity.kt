@@ -279,7 +279,7 @@ private fun ShopShell(
 private fun PullDueDialog(lines: List<String>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("到点要下架") },
+        title = { Text("今天要下架的商品") },
         text = {
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                 Text(lines.joinToString("\n"))
