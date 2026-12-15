@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import io.github.wisdomkm.loafledger.core.domain.AlarmRing
 import io.github.wisdomkm.loafledger.core.domain.NextChime
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
@@ -24,16 +25,19 @@ class ShopAlarms(
 
     private val handler = Handler(Looper.getMainLooper())
     private val dueRunnable = Runnable { onDue?.invoke() }
+    private val testRunnable = Runnable {
+        context.sendBroadcast(Intent(context, ReminderReceiver::class.java).putExtra("test", true))
+    }
 
-    fun armNext(triggerAtMillis: Long?) {
+    fun armNext(triggerAtMillis: Long?, keepSnoozes: Boolean = false) {
         handler.removeCallbacks(dueRunnable)
-        cancelSnoozes()
+        if (!keepSnoozes) cancelSnoozes()
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         alarm.cancel(pending(0, "", "", true))
         if (triggerAtMillis == null) return
         val mode = arm(triggerAtMillis, wave = 0, text = "", sound = "", vibrate = true, clock = true)
         val wait = triggerAtMillis - System.currentTimeMillis()
-        handler.postDelayed(dueRunnable, wait.coerceAtLeast(0))
+        if (wait in 0..60_000L) handler.postDelayed(dueRunnable, wait.coerceAtLeast(0))
         logger.log(
             LogEvent(
                 level = LogLevel.INFO,
@@ -49,19 +53,73 @@ class ShopAlarms(
         )
     }
 
-    fun snooze(clock: ShopClock, fromMillis: Long, text: String, sound: String, vibrate: Boolean) {
-        val saved = clock.cleaned()
-        val extra = saved.againTimes - 1
-        if (extra <= 0 || text.isBlank()) return
-        val gap = saved.againMinutes * 60_000L
-        for (wave in 1..extra) {
-            arm(fromMillis + wave * gap, wave, text, sound, vibrate, clock = false)
-        }
-    }
-
     fun cancelSnoozes() {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         for (wave in 1..3) alarm.cancel(pending(wave, "", "", true))
+    }
+
+    fun armTest(delaySeconds: Int = AlarmRing.TEST_DELAY_SECONDS) {
+        cancelTest()
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        AlarmRingBus.armToken()
+        val wait = delaySeconds.coerceIn(1, 60) * 1000L
+        val trigger = System.currentTimeMillis() + wait
+        val intent = testPending()
+        val show = launchIntent()
+        val mode = when {
+            exactAllowed() && show != null && runCatching {
+                alarm.setAlarmClock(AlarmManager.AlarmClockInfo(trigger, show), intent)
+            }.isSuccess -> "clock"
+            exactAllowed() && runCatching {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, intent)
+            }.isSuccess -> "exact"
+            else -> {
+                runCatching { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, intent) }
+                "idle"
+            }
+        }
+        handler.postDelayed(testRunnable, wait)
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "reminder_scheduled",
+                requestId = UUID.randomUUID().toString(),
+                module = "reminder",
+                fields = mapOf(
+                    "at" to trigger.toString(),
+                    "exact" to exactAllowed().toString(),
+                    "mode" to mode,
+                    "test" to "true",
+                ),
+            ),
+        )
+    }
+
+    fun cancelTest() {
+        handler.removeCallbacks(testRunnable)
+        AlarmRingBus.dropTest()
+        context.getSystemService(AlarmManager::class.java)?.cancel(testPending())
+    }
+
+    /** One later ring. A tap on 知道了 cancels these, so they are not armed all at once. */
+    fun snoozeOne(delayMinutes: Int, wave: Int, lines: List<String>, sound: String, vibrate: Boolean) {
+        if (wave !in 1..3 || lines.isEmpty()) return
+        val trigger = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
+        val mode = arm(trigger, wave, lines.joinToString("\n"), sound, vibrate, clock = true)
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "reminder_scheduled",
+                requestId = UUID.randomUUID().toString(),
+                module = "reminder",
+                fields = mapOf(
+                    "wave" to wave.toString(),
+                    "at" to trigger.toString(),
+                    "exact" to exactAllowed().toString(),
+                    "mode" to mode,
+                ),
+            ),
+        )
     }
 
     fun triggerAt(hour: Int, minute: Int, nowMillis: Long = System.currentTimeMillis()): Long {
@@ -109,6 +167,16 @@ class ShopAlarms(
     private fun exactAllowed(): Boolean {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return false
         return Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+    }
+
+    private fun testPending(): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java).putExtra("test", true)
+        return PendingIntent.getBroadcast(
+            context,
+            99,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun pending(wave: Int, text: String, sound: String, vibrate: Boolean): PendingIntent {

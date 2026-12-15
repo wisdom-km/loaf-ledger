@@ -1,6 +1,7 @@
 package io.github.wisdomkm.loafledger.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +53,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.content.Context
 import io.github.wisdomkm.loafledger.LoafApp
+import io.github.wisdomkm.loafledger.adapters.AlarmRingService
 import io.github.wisdomkm.loafledger.composition.AppGraph
 import kotlinx.coroutines.launch
 
@@ -74,157 +81,48 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val model: LedgerModel = viewModel(factory = LedgerModel.factory(graph))
                     val screen by model.screen.collectAsState()
-                    val home by model.home.collectAsState()
-                    val soonDays by model.soonDays.collectAsState()
-                    val batches by model.batches.collectAsState()
-                    val message by model.message.collectAsState()
-                    val busy by model.busy.collectAsState()
-                    val chat by model.chat.collectAsState()
-                    val capture by model.capture.collectAsState()
                     val pullLines by model.pullLines.collectAsState()
+                    val ring by AlarmRingService.activeRing.collectAsState()
+                    var inFront by remember { mutableStateOf(false) }
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_START) model.onHostStart()
                             if (event == Lifecycle.Event.ON_STOP) model.onHostStop()
+                            if (event == Lifecycle.Event.ON_RESUME) inFront = true
+                            if (event == Lifecycle.Event.ON_PAUSE) inFront = false
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                     }
+                    LaunchedEffect(ring, inFront) {
+                        if (inFront && ring != null) openAlarm(context)
+                    }
                     if (pullLines.isNotEmpty()) {
-                        PullDueDialog(pullLines, model::dismissPull)
+                        PullDueDialog(pullLines, model::dismissPull, model::openPulled, model::pull)
                     }
                     BackHandler {
                         if (!model.goBack()) finish()
                     }
                     val inset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).fillMaxSize()
                     when (val current = screen) {
-                        is Screen.Confirm -> Box(inset) {
-                            ConfirmScreen(
-                                namePhotoPath = current.namePhotoPath,
-                                datePhotoPath = current.datePhotoPath,
-                                name = current.name,
-                                expiryText = current.expiryText,
-                                quantity = current.quantity,
-                                note = current.note,
-                                barcode = current.barcode,
-                                barcodePhotoPath = current.barcodePhotoPath,
-                                merge = current.merge,
-                                onName = { model.edit(name = it) },
-                                onExpiry = { model.edit(expiryText = it) },
-                                onQuantity = { model.edit(quantity = it) },
-                                onBarcode = { model.edit(barcode = it) },
-                                onSave = model::askOrSave,
-                                onMerge = model::commitMerge,
-                            )
-                        }
-                        is Screen.Dates -> Box(inset) {
-                            DatesScreen(
-                                name = current.productName,
-                                batches = batches,
-                                message = message,
-                                onOpen = { model.openPhotos(it.id) },
-                                onZoom = model::openZoom,
-                                onRemind = model::openRemind,
-                                onEdit = model::openEdit,
-                                onAddDate = { model.openAddDate(current.productName) },
-                                onRename = model::renameOpened,
-                            )
-                        }
-                        is Screen.Revise -> Box(inset) {
-                            val batch = batches.firstOrNull { it.id == current.batchId }
-                            if (batch == null) {
-                                Text("这批已经不在架上。", Modifier.padding(20.dp))
-                            } else {
-                                ReviseScreen(
-                                    batch = batch,
-                                    adding = current.adding,
-                                    dateText = current.dateText,
-                                    quantity = current.quantity,
-                                    note = current.note,
-                                    onDate = { model.editRevise(date = it) },
-                                    onQuantity = { model.editRevise(quantity = it) },
-                                    onSave = model::saveRevise,
-                                )
-                            }
-                        }
+                        is Screen.Confirm -> ConfirmPage(model, current, inset)
+                        is Screen.Dates -> DatesPage(model, current.productName, inset)
+                        is Screen.Revise -> RevisePage(model, current, inset)
                         is Screen.Zoom -> Box(inset) {
                             ZoomScreen(current.title, current.paths, current.labels, current.start)
                         }
-                        is Screen.Engine -> Box(inset) {
-                            EngineScreen(
-                                message = message,
-                                load = model::loadSettings,
-                                logFile = graph.logFile,
-                                onSave = model::saveSettings,
-                                onProbe = model::probe,
-                            )
-                        }
-                        is Screen.Photos -> Box(inset) {
-                            val batch = batches.firstOrNull { it.id == current.batchId }
-                            if (batch == null) {
-                                Text("这批已经不在架上。", Modifier.padding(20.dp))
-                            } else {
-                                BatchPhotosScreen(
-                                    batch,
-                                    onZoom = { label -> model.openZoom(batch, label) },
-                                    onRemind = { model.openRemind(batch) },
-                                )
-                            }
-                        }
-                        is Screen.Remind -> Box(inset) {
-                            val batch = batches.firstOrNull { it.id == current.batchId }
-                            if (batch == null) {
-                                Text("这批已经不在架上。", Modifier.padding(20.dp))
-                            } else {
-                                RemindScreen(
-                                    batch = batch,
-                                    message = message,
-                                    loadClock = model::loadClock,
-                                    onSave = { date, hour, minute, sound, vibrate ->
-                                        model.saveReminder(batch.id, date, hour, minute, sound, vibrate)
-                                    },
-                                    onClear = { model.clearReminder(batch.id) },
-                                )
-                            }
-                        }
+                        is Screen.Engine -> EnginePage(model, inset)
+                        is Screen.Photos -> PhotosPage(model, current.batchId, inset)
+                        is Screen.Remind -> RemindPage(model, current.batchId, inset)
                         is Screen.Main -> ShopShell(
                             place = current.place,
                             onSelect = model::select,
                         ) {
-                            when (current.place) {
-                                Place.Shelf -> ShelfScreen(
-                                    sections = home,
-                                    soonDays = soonDays,
-                                    message = message,
-                                    busy = busy,
-                                    onDenied = { model.show("没有相机权限，无法拍照") },
-                                    onUnreadable = { model.show("这张照片读不出来") },
-                                    onOpen = { model.openDates(it.productName) },
-                                    onZoom = model::openZoom,
-                                    onAdd = { model.addOne(it.id, it.quantity) },
-                                    onMinus = { model.minusOne(it.id, it.quantity) },
-                                    onPull = { model.pull(it.id) },
-                                    onRemind = model::openRemind,
-                                    capture = capture,
-                                    onBegin = model::beginCapture,
-                                    onShot = model::onShot,
-                                )
-                                Place.Calendar -> CalendarScreen(
-                                    batches,
-                                    onOpen = { model.openDates(it.productName) },
-                                    onZoom = model::openZoom,
-                                    onRemind = model::openRemind,
-                                )
-                                Place.Mine -> AssistantScreen(
-                                    lines = chat,
-                                    busy = busy,
-                                    onAsk = model::ask,
-                                    onSettings = model::openEngine,
-                                )
-                            }
+                            MainPlace(model, current.place)
                         }
                     }
+                    if (ring != null) RingingBanner { openAlarm(context) }
                 }
             }
         }
@@ -242,6 +140,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private var exactAlarmOpening = false
+}
+
+private fun openAlarm(context: Context) {
+    context.startActivity(
+        Intent(context, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
+}
+
+@Composable
+private fun RingingBanner(onOpen: () -> Unit) {
+    Surface(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clickable(onClick = onOpen),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Text(
+            "闹钟正在响 · 点此查看或停止",
+            modifier = Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+    }
 }
 
 @Composable
@@ -274,22 +197,6 @@ private fun ShopShell(
             content()
         }
     }
-}
-
-@Composable
-private fun PullDueDialog(lines: List<String>, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("今天要下架的商品") },
-        text = {
-            Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                Text(lines.joinToString("\n"))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("知道了") }
-        },
-    )
 }
 
 @Composable
