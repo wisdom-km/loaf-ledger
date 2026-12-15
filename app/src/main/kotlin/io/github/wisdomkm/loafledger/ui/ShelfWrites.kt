@@ -207,6 +207,15 @@ class ShelfWrites(
         }
     }
 
+    fun clearRemoved() {
+        scope.launch {
+            withContext(Dispatchers.IO) { graph.shelf.clearRemoved(UUID.randomUUID().toString()) }
+            justPulled.clear()
+            flash("已清空已下架记录")
+            refresh()
+        }
+    }
+
     fun restore(batchId: String) {
         scope.launch {
             val reason = withContext(Dispatchers.IO) {

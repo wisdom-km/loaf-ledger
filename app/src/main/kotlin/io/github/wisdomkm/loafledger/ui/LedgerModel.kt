@@ -3,6 +3,7 @@ package io.github.wisdomkm.loafledger.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.wisdomkm.loafledger.adapters.ChatColors
 import io.github.wisdomkm.loafledger.assistant.ShelfTalk
 import io.github.wisdomkm.loafledger.composition.AppGraph
 import io.github.wisdomkm.loafledger.core.domain.PullVisit
@@ -37,6 +38,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     private var remindBack: Screen? = null
     private val _chat = MutableStateFlow<List<ChatLine>>(emptyList())
     val chat: StateFlow<List<ChatLine>> = _chat
+    private val _palette = MutableStateFlow(ChatColors())
+    val palette: StateFlow<ChatColors> = _palette
     private val _capture = MutableStateFlow<CaptureStep?>(null)
     val capture: StateFlow<CaptureStep?> = _capture
     private val _pullLines = MutableStateFlow<List<StoredBatch>>(emptyList())
@@ -100,7 +103,18 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
                 Triple(rows, graph.settings.readSoonDays(), graph.store.recentRemoved())
             }
             shelfLoaded(loaded.first, loaded.second, loaded.third)
+            _palette.value = withContext(Dispatchers.IO) { graph.settings.readChatColors() }
             if (ReminderPlan.opens(PullVisit.START)) reminders.show(loaded.first, fromClock = false)
+        }
+    }
+
+    suspend fun readPalette(): ChatColors = withContext(Dispatchers.IO) { graph.settings.readChatColors() }
+
+    fun savePalette(colors: ChatColors) {
+        val clean = colors.cleaned()
+        _palette.value = clean
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { graph.settings.writeChatColors(clean) }
         }
     }
 
@@ -321,6 +335,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     fun minusOne(batchId: String, quantity: Int) = writes.minus(batchId, quantity)
 
     fun pull(batchId: String) = writes.pull(batchId)
+
+    fun clearRemoved() = writes.clearRemoved()
 
     fun saveReminder(
         batchId: String,

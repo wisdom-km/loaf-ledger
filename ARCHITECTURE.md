@@ -111,8 +111,10 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | quantity_set / quantity_rejected | INFO / ERROR | 改个数 |
 | batch_removed | INFO | 下架 |
 | batch_restored | INFO | 把已下架的一批放回架上。只记 `batch_id` |
+| removed_cleared | INFO | 清空已下架记录。只记 `count`，不删照片，不动在架批次 |
 | batch_restore_failed | ERROR | 放回失败。只记 `batch_id` |
 | settings_saved | INFO | 只记三个值是否非空、拍照是否关闭深度思考，以及助手思考档位 |
+| chat_palette_saved | INFO | 保存对话气泡配色。只记 `user` 和 `reply` 预设名 |
 | clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
 | reminder_scheduled | INFO | 排下一次提醒。`at` 是钟点，`exact` 是能否准时，`mode` 是 clock、exact 或 idle。稍后重响多一个 `wave`。5 秒测试闹钟多一个 `test=true` |
 | reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
@@ -141,7 +143,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 日志去哪：Logcat 标签 `LoafLedger` 仍在调用线程写。文件写到 `files/logs/loaf-ledger-YYYY-MM-DD.log`，由单线程队列异步落盘。只留今天和昨天（`LogRetention`，`keepDays = 2`）。启动或跨日写第一条时，删掉更早的日期文件，并删掉旧版留下的 `loaf-ledger.log` 和 `loaf-ledger.log.1`。单日超过 512KB 时截断，留下尾部最近 256KB 的完整行。谁看：开发和店主导出的那份文件。导出把昨天和今天按时间接成一份。保留多久：2 天。
 
-这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。
+这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。回答写了具体日期但架上没有那一天时返回空列表，不再退回其他日期的同品名。只含下架动作的回合不挂卡片。其他写操作只展示 show 里仍在架上的批次。0.2.40 的界面用暖白圆角卡、1dp 暖灰描边和统一字号，色板在 `Theme.kt`。0.2.41 底栏是暖驼 Dock，店主看到的助手改叫小期。对话气泡颜色存在 DataStore `ark_settings`，不进数据库。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。
 
 到期闹钟在 `AlarmRingService`（前台服务，类型 mediaPlayback）。渠道 `due-ring-v2` 的声音和震动留空，循环播放由服务里的 `MediaPlayer`（`USAGE_ALARM`）和 `Vibrator`（`AlarmRing.VIBRATE_PULSE`）负责。锁屏页是 `AlarmActivity`，页面底色跟主题走，只通过 Intent 让服务停止或稍后响。应用在前台且正在响时，`MainActivity` 拉起闹钟页，并在顶上留一条可点的横幅。60 秒无人操作会停；非测试且还能稍后时，只排下一波，这一波走 `setAlarmClock`，并记 `reminder_scheduled`（含 `wave`）。真正排上才记 `alarm_snoozed`。错过提醒用通知 id 2，测试超时不发这一条。正在响的前台通知 id 是 3。服务拉不起来时改发高优先级通知，渠道 id 以 `due-ring-fallback-` 开头，这一条带系统铃声和全屏 Intent。测试闹钟不读写账本，令牌只领一次，避免 5 秒测试拉起两次。设置页 `AlarmCheckCard` 可以 5 秒后试响，并按 `AlarmGuide` 列出小米或 OPPO 的权限步骤。多日后台锁屏响铃压测和厂商页面仍待专项核实。
 

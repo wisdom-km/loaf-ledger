@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +18,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,7 +48,6 @@ fun ShelfSearchRow(
     showSearch: Boolean,
     showRemoved: Boolean,
     onRemoved: () -> Unit,
-    removedCount: Int,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -69,7 +72,7 @@ fun ShelfSearchRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "已下架 $removedCount",
+                    "已下架",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -158,86 +161,110 @@ fun ShelfFilterBar(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShelfCategoryPanel(
+fun ShelfCategorySheet(
     categories: List<ShelfChip>,
     brands: List<ShelfChip>,
     kind: String,
     brand: String,
     onKind: (String) -> Unit,
     onBrand: (String) -> Unit,
+    onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
-        Box(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        scrimColor = Color.Black.copy(alpha = 0.32f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
+    ) {
+        val sheetMax = (LocalConfiguration.current.screenHeightDp - 48).dp
+        Column(
             Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.35f))
-                .clickable(onClick = onDismiss),
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            ),
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
-            shadowElevation = 6.dp,
+                .fillMaxWidth()
+                .heightIn(max = sheetMax)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ChipGrid(categories, kind, onKind)
-                if (brands.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text("按品牌", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChipGrid(brands, brand, onBrand)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "选择分类",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (kind.isNotEmpty() || brand.isNotEmpty()) {
+                    TextButton(onClick = onReset) { Text("重置") }
                 }
+            }
+            ChoiceGrid(categories, kind, onKind)
+            if (brands.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Text("按品牌", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ChoiceGrid(brands, brand, onBrand)
             }
         }
     }
 }
 
 @Composable
-private fun ChipGrid(chips: List<ShelfChip>, selected: String, onPick: (String) -> Unit) {
-    chips.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { chip ->
-                CategoryCell(chip, selected == chip.key, Modifier.weight(1f)) {
-                    onPick(if (selected == chip.key) "" else chip.key)
+private fun ChoiceGrid(chips: List<ShelfChip>, selected: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        chips.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { chip ->
+                    ChoiceCell(chip, selected == chip.key, Modifier.weight(1f)) {
+                        onPick(if (selected == chip.key) "" else chip.key)
+                    }
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun CategoryCell(chip: ShelfChip, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val color = when {
-        selected -> MaterialTheme.colorScheme.primary
-        chip.sku == 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    Column(
+private fun ChoiceCell(chip: ShelfChip, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val dim = !selected && chip.sku == 0
+    Row(
         modifier
-            .clip(RoundedCornerShape(8.dp))
+            .height(52.dp)
+            .alpha(if (dim) 0.45f else 1f)
+            .clip(shape)
+            .background(if (selected) scheme.primaryContainer else scheme.background)
+            .border(
+                if (selected) 1.5.dp else 1.dp,
+                if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.5f),
+                shape,
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             chip.key,
-            color = color,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+            color = if (selected) scheme.primary else scheme.onSurface,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(if (chip.sku == 0) "0种" else "${chip.sku}种", color = color, fontSize = 12.sp)
+        Text(
+            if (selected) "✓" else "${chip.sku}种",
+            color = if (selected) scheme.primary else scheme.onSurfaceVariant,
+            fontSize = if (selected) 15.sp else 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
     }
 }
 

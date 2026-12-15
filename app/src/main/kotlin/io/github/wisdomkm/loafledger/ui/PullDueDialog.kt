@@ -30,18 +30,13 @@ fun PullDueDialog(
     var pending by remember { mutableStateOf<StoredBatch?>(null) }
     val ask = pending
     if (ask != null) {
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("下架这一批") },
-            text = { Text("「${ask.productName}」还有 ${ask.quantity} 个。下架后不再出现，也不再提醒。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val choice = ask
-                    pending = null
-                    onPull(choice.id)
-                }) { Text("下架") }
+        PullAskDialog(
+            batch = ask,
+            onDismiss = { pending = null },
+            onConfirm = {
+                pending = null
+                onPull(ask.id)
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } },
         )
         return
     }
@@ -63,5 +58,18 @@ fun PullDueDialog(
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+    )
+}
+
+@Composable
+fun PullAskDialog(batch: StoredBatch, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("下架这一批") },
+        text = {
+            Text("「${batch.productName}」还有 ${batch.quantity} 个。下架后不再出现，也不再提醒。条码仍留着，下次再拍能对上。")
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("下架") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }

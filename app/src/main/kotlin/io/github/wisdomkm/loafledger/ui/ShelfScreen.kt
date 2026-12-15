@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +64,7 @@ fun ShelfScreen(
     onShot: (CaptureKind, String) -> Unit,
     removed: List<StoredBatch> = emptyList(),
     onRestore: (String) -> Unit = {},
+    onClearRemoved: () -> Unit = {},
 ) {
     val step = rememberUpdatedState(capture)
     val pick = rememberPhotoPick(
@@ -81,6 +83,7 @@ fun ShelfScreen(
     var panelOpen by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<ShelfAsk?>(null) }
     var showRemoved by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var today by remember { mutableStateOf(LocalDate.now()) }
     DisposableEffect(lifecycleOwner) {
@@ -145,10 +148,29 @@ fun ShelfScreen(
             dismissButton = { TextButton(onClick = { ask = null }) { Text("取消") } },
         )
     }
-    if (showRemoved) {
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清空全部") },
+            text = {
+                Text("清空这 ${removed.size} 条已下架记录？清空后无法再放回架上，在架商品和已有照片不受影响。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        showRemoved = false
+                        onClearRemoved()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("清空") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
+        )
+    } else if (showRemoved) {
         AlertDialog(
             onDismissRequest = { showRemoved = false },
-            title = { Text("最近已下架") },
+            title = { Text("最近已下架（共 ${removed.size} 条）") },
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     removed.forEach { batch ->
@@ -165,9 +187,37 @@ fun ShelfScreen(
                     }
                 }
             },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmClear = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("清空全部") }
+            },
             confirmButton = {
                 TextButton(onClick = { showRemoved = false }) { Text("关闭") }
             },
+        )
+    }
+    if (panelOpen && onShelf.isNotEmpty()) {
+        ShelfCategorySheet(
+            categories = categoryGrid,
+            brands = brandChips,
+            kind = kind,
+            brand = brand,
+            onKind = {
+                kind = it
+                panelOpen = false
+            },
+            onBrand = {
+                brand = it
+                panelOpen = false
+            },
+            onReset = {
+                kind = ""
+                brand = ""
+                panelOpen = false
+            },
+            onDismiss = { panelOpen = false },
         )
     }
     Box(Modifier.fillMaxSize()) {
@@ -185,7 +235,6 @@ fun ShelfScreen(
                     showSearch = onShelf.isNotEmpty(),
                     showRemoved = removed.isNotEmpty(),
                     onRemoved = { showRemoved = true },
-                    removedCount = removed.size,
                 )
             }
             if (onShelf.isNotEmpty()) {
@@ -237,23 +286,6 @@ fun ShelfScreen(
                             )
                         }
                     }
-                }
-                if (panelOpen && onShelf.isNotEmpty()) {
-                    ShelfCategoryPanel(
-                        categories = categoryGrid,
-                        brands = brandChips,
-                        kind = kind,
-                        brand = brand,
-                        onKind = {
-                            kind = it
-                            panelOpen = false
-                        },
-                        onBrand = {
-                            brand = it
-                            panelOpen = false
-                        },
-                        onDismiss = { panelOpen = false },
-                    )
                 }
             }
             if (capture == null) {

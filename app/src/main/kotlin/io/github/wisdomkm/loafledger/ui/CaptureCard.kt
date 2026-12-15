@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,8 +34,9 @@ fun CaptureCard(
     )
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
             Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -61,10 +64,10 @@ fun CaptureCard(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = onCamera, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Button(onClick = onCamera, enabled = !busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Text("拍照")
             }
-            Button(onClick = onAlbum, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            OutlinedButton(onClick = onAlbum, enabled = !busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
                 Text("从相册选")
             }
         }

@@ -4,15 +4,12 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.LedgerPreview
 import io.github.wisdomkm.loafledger.core.kernel.BackupKeep
 import kotlinx.coroutines.Dispatchers
@@ -85,29 +83,38 @@ fun LedgerBackupCard(
             busy = false
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("账本备份", style = MaterialTheme.typography.titleLarge)
-        Text("导出的是账本和照片。密钥留在这台手机上，不会打进备份。")
-        Button(
+    SettingsSection(
+        title = "账本备份",
+        footer = "导出含账本与照片；火山引擎密钥只留在本机，不会打进备份。",
+    ) {
+        SettingsActionRow(
+            title = "导出账本备份",
+            subtitle = "账本与照片打包成 zip，文件名带当天日期",
+            accentTitle = true,
+            enabled = !busy,
             onClick = {
                 if (!busy) {
                     val day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
                     exportZip.launch("loaf-ledger-$day.zip")
                 }
             },
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            title = "从外部备份恢复",
+            subtitle = "换上前先预览在架批次数，并备份当前账本",
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("导出账本备份") }
-        Button(
             onClick = {
                 if (!busy) openZip.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
             },
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            title = "从本机快照回退",
+            subtitle = "自动保留最近 5 天，可任选一份恢复",
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("从备份恢复") }
-        Button(
             onClick = {
-                if (busy) return@Button
+                if (busy) return@SettingsActionRow
                 scope.launch {
                     busy = true
                     val files = withContext(Dispatchers.IO) { snapshots() }
@@ -119,10 +126,16 @@ fun LedgerBackupCard(
                     busy = false
                 }
             },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("从本机快照回退") }
-        if (note.isNotBlank()) Text(note)
+        )
+        if (note.isNotBlank()) {
+            Text(
+                note,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
     }
     if (picking) {
         AlertDialog(

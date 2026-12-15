@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,7 +126,14 @@ private fun AlarmPage(activity: AlarmActivity, source: Intent?) {
                 activity.finish()
             },
             modifier = Modifier.fillMaxWidth().height(56.dp),
-        ) { Text("知道了（停止响铃）") }
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFD44828),
+                contentColor = Color.White,
+            ),
+        ) {
+            Text("知道了（停止响铃）", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
         if (shown.canSnooze) {
             OutlinedButton(
                 onClick = {

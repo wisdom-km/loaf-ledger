@@ -34,6 +34,9 @@ interface BatchStore {
 
     fun recentRemoved(limit: Int = 50): List<StoredBatch>
 
+    /** Deletes removed batches and products left with no batch. Does not touch photo files or on-shelf rows. */
+    fun clearRemoved(): Int
+
     fun restoreToShelf(batchId: String): StoredBatch?
 
     fun setReminder(

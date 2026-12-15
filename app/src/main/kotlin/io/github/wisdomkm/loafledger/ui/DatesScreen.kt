@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,10 +14,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ProductBoard
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -44,11 +50,27 @@ fun DatesScreen(
     onEdit: (StoredBatch) -> Unit,
     onAddDate: () -> Unit,
     onRename: (String) -> Unit,
+    onPull: (StoredBatch) -> Unit,
 ) {
     val rows = ProductBoard.of(name, batches)
     var editing by remember(name) { mutableStateOf(false) }
     var draft by remember(name) { mutableStateOf(name) }
-    Column(Modifier.fillMaxSize()) {
+    var pending by remember { mutableStateOf<StoredBatch?>(null) }
+    val asking = pending
+    if (asking != null) {
+        PullAskDialog(asking, onDismiss = { pending = null }, onConfirm = {
+            pending = null
+            onPull(asking)
+        })
+    }
+    val coded = rows.count { it.barcode.isNotBlank() }
+    val aside = when {
+        rows.isNotEmpty() && coded == rows.size -> "条码已记下，下次再拍会沿用品名。"
+        rows.isNotEmpty() && coded == 0 -> "这几批还没有条码。"
+        coded in 1 until rows.size -> "有的批次还没有条码。"
+        else -> ""
+    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -98,53 +120,74 @@ fun DatesScreen(
                     ) { Text("改名") }
                 }
             }
+            Text(
+                "按到期日分开。$aside".trim(),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("同一个品名，按到期日分开。")
-            val coded = rows.count { it.barcode.isNotBlank() }
-            if (rows.isNotEmpty() && coded == rows.size) {
-                Text("条码已记下。下次再拍这个码，会沿用品名和正面。")
-            } else if (rows.isNotEmpty() && coded == 0) {
-                Text("这几批还没有条码。下次入库先拍条码，就会对上。")
-            } else if (coded in 1 until rows.size) {
-                Text("有的批次还没有条码。下次入库先拍条码。")
-            }
             if (message.isNotBlank()) Text(message)
             if (rows.isEmpty()) Text("这个品名已经不在架上。")
             rows.forEach { batch ->
-                Row(
+                Surface(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 ) {
-                    PhotoThumb(
-                        path = batch.namePhotoPath.ifBlank { batch.photoPath },
-                        description = batch.expiry.toString(),
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onZoom(batch) },
-                        maxPx = 256,
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Column(Modifier.clickable { onOpen(batch) }) {
-                            Text(batch.expiry.toString(), style = MaterialTheme.typography.titleLarge)
-                            Text("${batch.quantity} 个")
-                        }
-                        Text(
-                            batch.reminderAt?.let { reminderCaption(it) } ?: "提醒",
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { onRemind(batch) },
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PhotoThumb(
+                            path = batch.namePhotoPath.ifBlank { batch.photoPath },
+                            description = batch.expiry.toString(),
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onZoom(batch) },
+                            maxPx = 256,
                         )
+                        Column(Modifier.weight(1f)) {
+                            Column(Modifier.clickable { onOpen(batch) }) {
+                                Text(batch.expiry.toString(), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${batch.quantity} 个",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                batch.reminderAt?.let { reminderCaption(it) } ?: "提醒",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.clickable { onRemind(batch) },
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(
+                                onClick = { onEdit(batch) },
+                                modifier = Modifier.height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            ) { Text("修改", fontSize = 13.sp) }
+                            OutlinedButton(
+                                onClick = { pending = batch },
+                                modifier = Modifier.height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            ) { Text("下架", fontSize = 13.sp) }
+                        }
                     }
-                    FilledTonalButton(
-                        onClick = { onEdit(batch) },
-                        modifier = Modifier.height(36.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    ) { Text("修改") }
                 }
             }
         }

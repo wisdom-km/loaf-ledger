@@ -11,7 +11,10 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import io.github.wisdomkm.loafledger.R
 import io.github.wisdomkm.loafledger.core.domain.AlarmRing
 import io.github.wisdomkm.loafledger.ui.AlarmActivity
@@ -28,11 +31,33 @@ internal object AlarmNotice {
         val state = payload.state(System.currentTimeMillis())
         val open = activityPending(context, payload, 40)
         val stop = servicePending(context, AlarmRingService.ACTION_STOP, 41, payload, "known")
+        val title = "留期 · ${AlarmRing.title(payload.testOnly)}"
+        val summary = AlarmRing.summary(payload.lines, payload.testOnly)
+        val body = payload.lines.joinToString("\n").ifBlank { summary }
+        val compact = RemoteViews(context.packageName, R.layout.notice_alarm_compact)
+        val expanded = RemoteViews(context.packageName, R.layout.notice_alarm_expanded)
+        compact.setTextViewText(R.id.alarm_title, title)
+        compact.setTextViewText(R.id.alarm_body, summary)
+        expanded.setTextViewText(R.id.alarm_title, title)
+        expanded.setTextViewText(R.id.alarm_body, body)
+        compact.setOnClickPendingIntent(R.id.alarm_btn_stop, stop)
+        expanded.setOnClickPendingIntent(R.id.alarm_btn_stop, stop)
+        if (state.canSnooze) {
+            val snooze = servicePending(context, AlarmRingService.ACTION_SNOOZE, 42, payload, "")
+            expanded.setViewVisibility(R.id.alarm_btn_snooze, View.VISIBLE)
+            expanded.setTextViewText(R.id.alarm_btn_snooze, "${payload.againMinutes}分钟后再响")
+            expanded.setOnClickPendingIntent(R.id.alarm_btn_snooze, snooze)
+        } else {
+            expanded.setViewVisibility(R.id.alarm_btn_snooze, View.GONE)
+        }
         val builder = NotificationCompat.Builder(context, RING_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_mark)
-            .setContentTitle("留期 · ${AlarmRing.title(payload.testOnly)}")
-            .setContentText(AlarmRing.summary(payload.lines, payload.testOnly))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(payload.lines.joinToString("\n")))
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(compact)
+            .setCustomBigContentView(expanded)
+            .setColor(ContextCompat.getColor(context, R.color.alarm_stop_fill))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -41,11 +66,6 @@ internal object AlarmNotice {
             .setOnlyAlertOnce(true)
             .setFullScreenIntent(open, true)
             .setContentIntent(open)
-            .addAction(R.drawable.ic_stat_mark, "停止响铃", stop)
-        if (state.canSnooze) {
-            val snooze = servicePending(context, AlarmRingService.ACTION_SNOOZE, 42, payload, "")
-            builder.addAction(R.drawable.ic_stat_mark, "${payload.againMinutes}分钟后再响", snooze)
-        }
         return builder.build()
     }
 
@@ -81,6 +101,7 @@ internal object AlarmNotice {
             .setOngoing(false)
             .setFullScreenIntent(open, true)
             .setContentIntent(open)
+            .setColor(ContextCompat.getColor(context, R.color.alarm_stop_fill))
             .setSound(sound)
             .setVibrate(if (payload.vibrate) AlarmRing.VIBRATE_PULSE else longArrayOf(0))
             .build()

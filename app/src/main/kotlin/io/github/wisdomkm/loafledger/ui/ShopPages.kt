@@ -52,6 +52,7 @@ fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
             onEdit = model::openEdit,
             onAddDate = { model.openAddDate(name) },
             onRename = model::renameOpened,
+            onPull = { model.pull(it.id) },
         )
     }
 }
@@ -136,6 +137,8 @@ fun EnginePage(model: LedgerModel, modifier: Modifier) {
             exportLog = model.desk::exportLog,
             onSave = model.desk::saveSettings,
             onProbe = model.desk::probe,
+            loadPalette = model::readPalette,
+            onPalette = model::savePalette,
             previewBackup = model.desk::previewBackup,
             exportBackup = model.desk::exportBackup,
             restoreBackup = model.desk::restoreBackup,
@@ -169,6 +172,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 onPull = { model.pull(it.id) },
                 onRemind = model::openRemind,
                 removed = removed,
+                onClearRemoved = model::clearRemoved,
                 onRestore = model::restoreRemoved,
                 capture = capture,
                 onBegin = model::beginCapture,
@@ -182,11 +186,13 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 onOpen = { model.openDates(it.productName) },
                 onZoom = model::openZoom,
                 onRemind = model::openRemind,
+                onPull = { model.pull(it.id) },
             )
         }
         Place.Mine -> {
             val chat by model.chat.collectAsState()
             val busy by model.busy.collectAsState()
+            val palette by model.palette.collectAsState()
             AssistantScreen(
                 lines = chat,
                 busy = busy,
@@ -194,6 +200,8 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 onToggleThought = model::toggleThought,
                 onSettings = model::openEngine,
                 onOpen = model::openDates,
+                userBubble = palette.userBubble,
+                replyBubble = palette.replyBubble,
             )
         }
     }
