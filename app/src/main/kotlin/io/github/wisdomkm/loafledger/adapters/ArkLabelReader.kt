@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.adapters
 
 import android.util.Base64
 import io.github.wisdomkm.loafledger.core.domain.LabelReply
+import io.github.wisdomkm.loafledger.core.domain.ThinkGear
 import io.github.wisdomkm.loafledger.core.domain.ProductCodes
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
@@ -52,12 +53,35 @@ class ArkLabelReader(
         return readShot(path, requestId, shot = "barcode", prompt = BARCODE_PROMPT, take = Take.BARCODE)
     }
 
-    suspend fun complete(prompt: String, requestId: String): ModelReply {
+    suspend fun complete(
+        prompt: String,
+        requestId: String,
+        onPiece: (reasoning: String, content: String) -> Unit = { _, _ -> },
+    ): ModelReply {
         val current = settings.read()
         if (!current.ready) return ModelReply()
         val started = System.nanoTime()
-        var response = talk(current, prompt, sendThinkingOff = false)
-        if (response.code == 400 || response.code == 0) {
+        val flags = ArkCapability.of(current.endpoint(), current.model.trim())
+        var response = if (flags.skipThinking) {
+            talk(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = onPiece)
+        } else {
+            val effort = if (flags.skipEffort) "" else ThinkGear.effort(current.thinkGear)
+            talk(current, prompt, sendThinkingOff = false, effort = effort, stream = true, onPiece = onPiece)
+        }
+        if (!flags.skipThinking && !flags.skipEffort && response.code == 400) {
+            flags.skipEffort = true
+            onPiece("", "")
+            log(
+                LogLevel.WARN,
+                "agent_retry",
+                requestId,
+                mapOf("http" to "400", "drop" to "effort", "duration_ms" to millisSince(started)),
+            )
+            response = talk(current, prompt, sendThinkingOff = false, effort = "", stream = true, onPiece = onPiece)
+        }
+        if (!flags.skipThinking && (response.code == 400 || response.code == 0)) {
+            if (response.code == 400) flags.skipThinking = true
+            onPiece("", "")
             log(
                 LogLevel.WARN,
                 "agent_retry",
@@ -69,7 +93,11 @@ class ArkLabelReader(
                     "duration_ms" to millisSince(started),
                 ),
             )
-            response = talk(current, prompt, sendThinkingOff = true)
+            response = talk(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = onPiece)
+        }
+        if (response.code == 400) {
+            onPiece("", "")
+            response = talk(current, prompt, sendThinkingOff = true, effort = "", stream = false, onPiece = onPiece)
         }
         if (response.error != null || response.code !in 200..299) {
             log(
@@ -171,27 +199,53 @@ class ArkLabelReader(
         )
     }
 
-    private fun talk(settings: ArkSettings, prompt: String, sendThinkingOff: Boolean): HttpRead {
+    private fun talk(
+        settings: ArkSettings,
+        prompt: String,
+        sendThinkingOff: Boolean,
+        effort: String,
+        stream: Boolean,
+        onPiece: (reasoning: String, content: String) -> Unit,
+    ): HttpRead {
         val body = JSONObject()
             .put("model", settings.model.trim())
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             .put("temperature", 0.2)
-            .put("max_tokens", if (sendThinkingOff) 900 else 4096)
+            .put("max_tokens", if (sendThinkingOff) 900 else ThinkGear.tokens(settings.thinkGear))
             .put("thinking", JSONObject().put("type", if (sendThinkingOff) "disabled" else "enabled"))
-        val request = Request.Builder()
-            .url(settings.endpoint())
-            .header("Authorization", "Bearer ${settings.apiKey.trim()}")
-            .post(body.toString().toRequestBody(JSON))
-            .build()
+        if (!sendThinkingOff && effort.isNotBlank()) body.put("reasoning_effort", effort)
+        if (stream) body.put("stream", true)
+        val request = try {
+            Request.Builder()
+                .url(settings.endpoint())
+                .header("Authorization", "Bearer ${settings.apiKey.trim()}")
+                .post(body.toString().toRequestBody(JSON))
+                .build()
+        } catch (error: IllegalArgumentException) {
+            return HttpRead(0, "", "", error)
+        }
         return try {
             talkClient.newCall(request).execute().use { response ->
-                val textBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) return HttpRead(response.code, "", "", IOException("http"))
-                try {
-                    val message = JSONObject(textBody).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-                    HttpRead(response.code, contentOf(message), message.optString("reasoning_content").trim(), null)
-                } catch (error: JSONException) {
-                    HttpRead(response.code, "", "", error)
+                val type = response.header("Content-Type").orEmpty()
+                val payload = response.body ?: return HttpRead(response.code, "", "", IOException("empty"))
+                if (type.contains("event-stream")) {
+                    val pair = ArkStream.events(payload.source(), onPiece)
+                    HttpRead(response.code, pair.first, pair.second, null)
+                } else {
+                    val text = payload.string()
+                    if (text.trimStart().startsWith("data:")) {
+                        val pair = ArkStream.events(text, onPiece)
+                        HttpRead(response.code, pair.first, pair.second, null)
+                    } else {
+                        try {
+                            val pair = ArkStream.message(text)
+                            if (pair.first.isNotEmpty() || pair.second.isNotEmpty()) onPiece(pair.second, pair.first)
+                            HttpRead(response.code, pair.first, pair.second, null)
+                        } catch (error: JSONException) {
+                            HttpRead(response.code, "", "", error)
+                        }
+                    }
                 }
             }
         } catch (error: IOException) {
@@ -206,14 +260,19 @@ class ArkLabelReader(
         requestId: String,
         event: String,
     ): HttpRead {
-        var thinkingOff = settings.thinkingDisabled
-        var strict = true
+        val flags = runCatching { ArkCapability.of(settings.endpoint(), settings.model.trim()) }.getOrNull()
+        var thinkingOff = settings.thinkingDisabled && flags?.skipThinkingOff != true
+        var strict = flags?.skipStrict != true
         var response = post(settings, prompt, imageUrl, strict, thinkingOff)
         if (response.code != 400) return response
-        log(LogLevel.WARN, event, requestId, mapOf("http" to "400", "drop" to "strict"))
-        strict = false
-        response = post(settings, prompt, imageUrl, strict, thinkingOff)
+        if (strict) {
+            flags?.skipStrict = true
+            log(LogLevel.WARN, event, requestId, mapOf("http" to "400", "drop" to "strict"))
+            strict = false
+            response = post(settings, prompt, imageUrl, strict, thinkingOff)
+        }
         if (response.code != 400 || !thinkingOff) return response
+        flags?.skipThinkingOff = true
         log(LogLevel.WARN, event, requestId, mapOf("http" to "400", "drop" to "thinking"))
         return post(settings, prompt, imageUrl, strict = false, sendThinkingOff = false)
     }
@@ -249,17 +308,21 @@ class ArkLabelReader(
         if (sendThinkingOff) {
             body.put("thinking", JSONObject().put("type", "disabled"))
         }
-        val request = Request.Builder()
-            .url(settings.endpoint())
-            .header("Authorization", "Bearer ${settings.apiKey.trim()}")
-            .post(body.toString().toRequestBody(JSON))
-            .build()
+        val request = try {
+            Request.Builder()
+                .url(settings.endpoint())
+                .header("Authorization", "Bearer ${settings.apiKey.trim()}")
+                .post(body.toString().toRequestBody(JSON))
+                .build()
+        } catch (error: IllegalArgumentException) {
+            return HttpRead(0, "", error = error)
+        }
         return try {
             client.newCall(request).execute().use { response ->
                 val textBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) return HttpRead(response.code, "", error = IOException("http"))
                 val reply = try {
-                    assistantText(textBody)
+                    ArkStream.message(textBody).first
                 } catch (error: JSONException) {
                     return HttpRead(response.code, "", error = error)
                 }
@@ -267,25 +330,6 @@ class ArkLabelReader(
             }
         } catch (error: IOException) {
             HttpRead(0, "", error = error)
-        }
-    }
-
-    private fun assistantText(raw: String): String {
-        val message = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-        return contentOf(message)
-    }
-
-    private fun contentOf(message: JSONObject): String {
-        if (!message.has("content") || message.isNull("content")) return ""
-        return when (val content = message.get("content")) {
-            is String -> content
-            is JSONArray -> buildString {
-                for (index in 0 until content.length()) {
-                    val part = content.optJSONObject(index) ?: continue
-                    append(part.optString("text"))
-                }
-            }
-            else -> content.toString()
         }
     }
 

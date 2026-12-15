@@ -40,8 +40,6 @@ import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
-import kotlin.math.abs
 
 @Composable
 fun CalendarScreen(
@@ -54,20 +52,29 @@ fun CalendarScreen(
     val zone = ZoneId.systemDefault()
     var monthStart by remember { mutableStateOf(today.withDayOfMonth(1)) }
     var selected by remember { mutableStateOf(today) }
-    val marks = MonthBoard.marks(monthStart.year, monthStart.monthValue, batches)
+    val shot = remember(batches, monthStart, zone, today) {
+        MonthBoard.snapshot(monthStart.year, monthStart.monthValue, batches, zone, today)
+    }
+    val viewingThisMonth = monthStart.year == today.year && monthStart.monthValue == today.monthValue
+    val todayShot = remember(shot, batches, today, zone, viewingThisMonth) {
+        if (viewingThisMonth) shot else MonthBoard.snapshot(today.year, today.monthValue, batches, zone, today)
+    }
     val pad = monthStart.dayOfWeek.value - 1
-    val cells: List<LocalDate?> = List(pad) { null } + marks.map { it.date }
-    val expiringByDay = marks.associate { mark ->
-        mark.date to if (mark.count == 0) emptyList() else MonthBoard.on(mark.date, batches).map { it.productName }
-    }
-    val remindingByDay = marks.associate { mark ->
-        mark.date to MonthBoard.watching(mark.date, batches, zone).map { it.productName }
-    }
+    val cells: List<LocalDate?> = List(pad) { null } + shot.marks.map { it.date }
+    val expiringByDay = remember(shot) { shot.expiringByDay.mapValues { (_, rows) -> rows.map { it.productName } } }
+    val remindingByDay = remember(shot) { shot.remindingByDay.mapValues { (_, rows) -> rows.map { it.productName } } }
     val inMonth = selected.year == monthStart.year && selected.monthValue == monthStart.monthValue
-    val shown = if (inMonth) MonthBoard.on(selected, batches) else emptyList()
-    val watches = if (inMonth) MonthBoard.watching(selected, batches, zone) else emptyList()
-    val todayQuiet = MonthBoard.on(today, batches).isEmpty() && MonthBoard.watching(today, batches, zone).isEmpty()
-    val hint = if (selected == today && todayQuiet) nearestStockedDay(today, batches) else null
+    val shown = if (inMonth) shot.expiringByDay[selected].orEmpty() else emptyList()
+    val watches = if (inMonth) shot.remindingByDay[selected].orEmpty() else emptyList()
+    val todayQuiet = todayShot.expiringByDay[today].orEmpty().isEmpty() &&
+        todayShot.remindingByDay[today].orEmpty().isEmpty()
+    val hint = if (selected == today && todayQuiet) todayShot.nearestStockedDay else null
+    val hintRows = when {
+        hint == null -> emptyList()
+        shot.expiringByDay.containsKey(hint) -> shot.expiringByDay.getValue(hint)
+        todayShot.expiringByDay.containsKey(hint) -> todayShot.expiringByDay.getValue(hint)
+        else -> batches.filter { it.status == ShelfStatus.ON_SHELF && it.expiry == hint }.sortedBy { it.productName }
+    }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -110,7 +117,7 @@ fun CalendarScreen(
         if (selected == today && todayQuiet) {
             Text("今天没有到期的货", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
             if (hint != null) {
-                val names = MonthBoard.on(hint, batches)
+                val names = hintRows
                 val label = if (names.size == 1) {
                     "${hint.monthValue}月${hint.dayOfMonth}日有${names.first().productName}到期"
                 } else {
@@ -144,7 +151,7 @@ fun CalendarScreen(
                             .size(72.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { onZoom(batch) },
-                        sample = 4,
+                        maxPx = 256,
                     )
                     Column(Modifier.weight(1f).clickable { onOpen(batch) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -180,7 +187,7 @@ fun CalendarScreen(
                             .size(72.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { onZoom(batch) },
-                        sample = 4,
+                        maxPx = 256,
                     )
                     Column(Modifier.weight(1f).clickable { onRemind(batch) }) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -210,14 +217,6 @@ private fun MonthLink(label: String, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 8.dp),
     )
-}
-
-private fun nearestStockedDay(today: LocalDate, batches: List<StoredBatch>): LocalDate? {
-    return batches
-        .filter { it.status == ShelfStatus.ON_SHELF && it.expiry != today }
-        .map { it.expiry }
-        .distinct()
-        .minWithOrNull(compareBy({ abs(ChronoUnit.DAYS.between(today, it)) }, { it }))
 }
 
 @Composable
