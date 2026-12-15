@@ -5,10 +5,19 @@ import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import io.github.wisdomkm.loafledger.core.kernel.LogLine
+import io.github.wisdomkm.loafledger.core.kernel.LogRetention
 import java.io.File
+import java.io.RandomAccessFile
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.util.concurrent.Executors
 
-class AndroidLog(private val file: File) : AppLogger {
+class AndroidLog(private val dir: File) : AppLogger {
+    private val queue = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "loaf-log").apply { isDaemon = true }
+    }
+    private var swept: LocalDate? = null
+
     override fun log(event: LogEvent) {
         val line = LogLine.format(OffsetDateTime.now().toString(), event)
         when (event.level) {
@@ -17,22 +26,39 @@ class AndroidLog(private val file: File) : AppLogger {
             LogLevel.INFO -> Log.i(TAG, line)
             LogLevel.DEBUG -> Log.d(TAG, line)
         }
-        synchronized(file) {
-            file.parentFile?.mkdirs()
-            if (file.exists() && file.length() > MAX_BYTES) {
-                val older = File(file.parentFile, file.name + ".1")
-                if (older.exists() && !older.delete()) {
-                    Log.w(TAG, "level=WARN event=log_rotate_failed request_id=- module=log")
-                } else if (!file.renameTo(older)) {
-                    Log.w(TAG, "level=WARN event=log_rotate_failed request_id=- module=log")
-                }
-            }
-            file.appendText(line + "\n", Charsets.UTF_8)
+        queue.execute { write(line) }
+    }
+
+    private fun write(line: String) {
+        val today = LocalDate.now()
+        if (swept != today) {
+            dir.mkdirs()
+            val names = dir.list()?.toList().orEmpty()
+            LogRetention.expiredFiles(names, today).forEach { name -> File(dir, name).delete() }
+            swept = today
         }
+        dir.mkdirs()
+        val file = File(dir, "loaf-ledger-$today.log")
+        if (file.exists() && file.length() > MAX_BYTES) trim(file)
+        file.appendText(line + "\n", Charsets.UTF_8)
+    }
+
+    private fun trim(file: File) {
+        val length = file.length()
+        val start = (length - KEEP_BYTES).coerceAtLeast(0L)
+        val tail = RandomAccessFile(file, "r").use { access ->
+            access.seek(start)
+            val bytes = ByteArray((access.length() - start).toInt())
+            access.readFully(bytes)
+            val text = String(bytes, Charsets.UTF_8)
+            if (start == 0L) text else text.substringAfter('\n', "")
+        }
+        file.writeText(tail, Charsets.UTF_8)
     }
 
     private companion object {
         const val TAG = "LoafLedger"
-        const val MAX_BYTES = 1_000_000L
+        const val MAX_BYTES = 512L * 1024L
+        const val KEEP_BYTES = 256L * 1024L
     }
 }

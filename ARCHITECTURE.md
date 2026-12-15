@@ -65,7 +65,7 @@ app/src/main/kotlin/.../composition         AppGraph
 | F-04 | 日志写密钥、整张照片、接口正文 | 密钥和照片会随日志离开手机 | LogLine 去掉密钥字段名；review |
 | F-05 | 建 utils / helpers | 没人知道该放哪 | ArchitectureTest |
 
-文件硬上限：一个源文件 400 行。超过就拆。豁免要写 ADR。`LedgerModel.kt` 已经超过，还没拆，也没有豁免。
+文件硬上限：一个源文件 400 行。超过就拆。豁免要写 ADR。`ArchitectureTest` 数仓库里每个 `.kt` 的物理行数，超过 400 即失败。这一版已经拆开，没有豁免。
 
 ## 端口
 
@@ -74,14 +74,15 @@ app/src/main/kotlin/.../composition         AppGraph
 - 读包装：`ArkLabelReader` 在适配器里。core 只解析已经返回的文本 `LabelReply`。换服务商时换这个适配器。条码先用 `BarcodeImage` 在本机解，解不出再问模型。
 - 闹铃：`ShopAlarms` 在适配器里。core 的 `ReminderPlan` 只决定哪一批到点、通知写什么。
 - 设置：`SettingsStore`。以后若要换存储，仍从这里读地址、模型和密钥。默认钟点也在这里，设置页不再提供修改。
+- 在架大类：`ShelfKinds` 固定七类。同样长的词靠前的大类优先，更长的品类词优先，所以面包酸奶仍是烘焙，花生油仍是粮油。品牌前缀按细类词截断。界面只展示和筛选。
 
-系统日历、云同步、账本文件导入没有适配器代码。`FileBackup` 只提供拷贝和恢复，给以后的导出用，界面还没接。
+系统日历和云同步没有适配器代码。账本备份由 `LedgerFiles` 接上设置页。`FileBackup` 仍只做文件拷贝和原子换上。界面只拿到 `LedgerPreview`（能不能读、在架批次数、总批次数），不打开数据库。是不是压缩包只看前 4 字节（`BackupFormat`），不看文件名。坏包返回读不出，不抛到界面。导出是 zip：`loaf-ledger.db` 和 `photos/`，不含 `files/thumbs/`。DataStore `ark_settings` 不进包，密钥不进备份。自动快照在 `files/backups/auto-YYYYMMDD-HHmmss.db`，每天最多一份，留下最近 5 天。恢复前先写成 `before-restore-*.db`，这类安全副本也只留最近 5 份。店主可以任选一份快照，先看在架数再换上。换上的全过程在 `SqliteBatchStore.withExclusiveLock` 里：关连接、删 wal/shm、原子覆盖、拷照片、把三条照片路径重写到本机 `files/photos/`（`PhotoPathRebase`）、再 checkpoint。失败则换回恢复前那份。zip 里有的照片会覆盖同名文件，zip 里没有的照片不删。导出分享的在架数和总数直接问账本，不再把刚打好的包解压一遍。
 
 ## 数据
 
-SQLite 文件名 `loaf-ledger.db`。表 `product` 和 `batch` 的语句在 `SqliteBatchStore`。版本是 5。升级只加列，不删行：2 加 `name_photo_path`，3 加 `reminder_at` 和 `reminder_sent`，4 加 `reminder_sound` 和 `reminder_vibrate`，5 加 `barcode` 和 `barcode_photo_path`。高于 5 又没有迁移脚本时会抛错，不会删表。手机上从 1 升到 5 的真实库还没有单独验过。
+SQLite 文件名 `loaf-ledger.db`。表 `product` 和 `batch` 的语句在 `SqliteSchema`。版本保持 5，不升到 6，这样覆盖装回旧包时不会出现从 6 降到 5 的崩溃。升级只加列，不删行：2 加 `name_photo_path`，3 加 `reminder_at` 和 `reminder_sent`，4 加 `reminder_sound` 和 `reminder_vibrate`，5 加 `barcode` 和 `barcode_photo_path`。高于 5 又没有迁移脚本时会抛错，不会删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引：`idx_batch_product_id`、`idx_batch_status_expiry`、`idx_batch_barcode`、`idx_batch_reminder`。合并改名在同一个事务里改完，再执行 `DELETE FROM product WHERE id NOT IN (SELECT DISTINCT product_id FROM batch)`。不在别的地方删商品行。手机上从 1 升到 5 的真实库，以及覆盖回退旧包，都还没有单独验过。
 
-照片在 `files/photos`。设置在 DataStore `ark_settings`。`android:allowBackup` 是 false，避免系统备份把密钥带走。
+照片在 `files/photos`。入库落盘 1600px 主图后，同名再写一张长边不超过 256px 的 `files/thumbs/<uuid>.jpg`。列表优先读小图，没有小图就读主图。不删除历史原图。正面拍完后品名在后台认，界面先去拍日期，两路都回来再进核对页。设置在 DataStore `ark_settings`。`android:allowBackup` 是 false，避免系统备份把密钥带走。整点提醒先用放宽两秒的字符串查出候选，再由 `ReminderWindow.partition` 用 `Instant` 分成已到和下一响。
 
 ## 日志
 
@@ -109,25 +110,40 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | stock_in_merged | INFO | 个数加上去 |
 | quantity_set / quantity_rejected | INFO / ERROR | 改个数 |
 | batch_removed | INFO | 下架 |
-| settings_saved | INFO | 只记三个值是否非空，以及是否关闭深度思考 |
+| batch_restored | INFO | 把已下架的一批放回架上。只记 `batch_id` |
+| batch_restore_failed | ERROR | 放回失败。只记 `batch_id` |
+| settings_saved | INFO | 只记三个值是否非空、拍照是否关闭深度思考，以及助手思考档位 |
 | clock_saved | INFO | 保存提醒钟点，只记小时和分钟 |
-| reminder_scheduled | INFO | 排下一次提醒。`at` 是钟点，`exact` 是能否准时，`mode` 是 clock、exact 或 idle |
+| reminder_scheduled | INFO | 排下一次提醒。`at` 是钟点，`exact` 是能否准时，`mode` 是 clock、exact 或 idle。稍后重响多一个 `wave`。5 秒测试闹钟多一个 `test=true` |
 | reminder_fired | INFO | 到点。只记条数和第几次响，不记品名 |
+| alarm_ring_started | INFO | 闹钟服务开始循环响。只记 `count`、`wave`、`test`、`vibrate` |
+| alarm_stopped | INFO | 闹钟停了。`reason` 是 known、back 或 timeout |
+| alarm_snoozed | INFO | 店主或 60 秒到点后排了下一波。`wave` 是即将响的那一次，`minutes` 是间隔 |
+| alarm_service_fallback | ERROR | 前台服务没拉起来。`reason` 是异常类名。同时发一条带全屏 Intent 的通知 |
 | pull_notice | INFO | 完全退出后再打开，或正在用时到点，弹出还要下架的批次。从别的应用切回来不记。只记条数，不记品名 |
 | reminder_blocked | ERROR | 到点了但通知被系统挡住。`reason` 是 permission、disabled 或 manager |
 | reminder_failed | ERROR | 到点处理抛错。只记异常类名 |
 | reminder_set | INFO / ERROR | 改或取消某一批的提醒。只记 batch_id |
 | name_renamed | INFO | 改品名。只记改了几条，不记新名字和条码 |
+| name_rename_failed | ERROR | 改品名页面或助手改名抛错。只记异常类名 |
+| photo_replaced | INFO / ERROR | 换正面、日期或条码照片。只记 batch_id 和 slot。正面换到同一商品的每一批 |
 | soon_window_saved | INFO | 保存几天内算快要过期。只记天数 |
 | same_date_added / same_date_merged / batch_revised | INFO | 再记一批，或改到期日和个数。只记 batch_id 和个数 |
 | revise_rejected / revise_missing | ERROR | 再记一批或修改被拒绝 |
-| agent_retry | WARN | 助手请求 HTTP 400，或还没拿到状态码就断开后，关掉深度思考再试一次。只记 `drop=thinking`、异常类名和耗时 |
+| agent_retry | WARN | 助手请求 HTTP 400，或还没拿到状态码就断开后，先去掉思考强度，仍不行再关掉深度思考。只记 `drop`、异常类名和耗时 |
 | agent_failed | ERROR | 助手这一问没回来。只记 HTTP 码、异常类名和耗时 |
-| agent_done | INFO | 助手回合结束。只记动作条数，以及 `thought` 是 true 还是 false。不记思维链、原话和品名 |
+| agent_done | INFO | 助手回合结束。只记动作条数、`thought` 是 true 还是 false，以及耗时。不记思维链、原话和品名 |
+| ledger_backup_exported | INFO | 自动快照或导出分享。`kind` 是 auto 或 share。分享再记 `on_shelf` 和 `total`。不记品名、条码和密钥 |
+| ledger_backup_restored | INFO | 店主确认后换上备份。只记 `on_shelf` 和 `total` |
+| ledger_backup_failed | ERROR | 备份读不出或换上失败。只记 `cause`（unreadable 或异常类名） |
 
 绝不记：apiKey、api_key、authorization、token、password、secret、key、整张照片、请求正文、响应正文、品名、条码数字。字段值里的换行会换成空格。
 
-日志去哪：Logcat 标签 `LoafLedger`，以及 `files/logs/loaf-ledger.log`。超过约 1MB 时改名为 `loaf-ledger.log.1`，只留一份旧文件。谁看：开发和店主导出的那份文件。保留多久：未定标，目前只靠这一次轮转。
+日志去哪：Logcat 标签 `LoafLedger` 仍在调用线程写。文件写到 `files/logs/loaf-ledger-YYYY-MM-DD.log`，由单线程队列异步落盘。只留今天和昨天（`LogRetention`，`keepDays = 2`）。启动或跨日写第一条时，删掉更早的日期文件，并删掉旧版留下的 `loaf-ledger.log` 和 `loaf-ledger.log.1`。单日超过 512KB 时截断，留下尾部最近 256KB 的完整行。谁看：开发和店主导出的那份文件。导出把昨天和今天按时间接成一份。保留多久：2 天。
+
+这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。
+
+到期闹钟在 `AlarmRingService`（前台服务，类型 mediaPlayback）。渠道 `due-ring-v2` 的声音和震动留空，循环播放由服务里的 `MediaPlayer`（`USAGE_ALARM`）和 `Vibrator`（`AlarmRing.VIBRATE_PULSE`）负责。锁屏页是 `AlarmActivity`，页面底色跟主题走，只通过 Intent 让服务停止或稍后响。应用在前台且正在响时，`MainActivity` 拉起闹钟页，并在顶上留一条可点的横幅。60 秒无人操作会停；非测试且还能稍后时，只排下一波，这一波走 `setAlarmClock`，并记 `reminder_scheduled`（含 `wave`）。真正排上才记 `alarm_snoozed`。错过提醒用通知 id 2，测试超时不发这一条。正在响的前台通知 id 是 3。服务拉不起来时改发高优先级通知，渠道 id 以 `due-ring-fallback-` 开头，这一条带系统铃声和全屏 Intent。测试闹钟不读写账本，令牌只领一次，避免 5 秒测试拉起两次。设置页 `AlarmCheckCard` 可以 5 秒后试响，并按 `AlarmGuide` 列出小米或 OPPO 的权限步骤。多日后台锁屏响铃压测和厂商页面仍待专项核实。
 
 指标和链路：未落地。
 
@@ -135,7 +151,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 - core：规则、分组、日期、回复解析、日志脱敏、文件拷回、依赖方向。不渲染界面。
 - 适配器契约：SQLite 和火山引擎这一版没有自动化契约测试。未核实。
-- 界面和真机：未核实。
+- 界面和真机：2026-12-15 覆盖安装 0.2.38，旧账本还在。在架搜索、七类面板、步进器、悬浮提示、已下架入口、助手查到期卡片已简单手测。多日后台锁屏响铃压测、完整跨机换机恢复、火山引擎实呼仍待专项核实。
 
 ## CI
 

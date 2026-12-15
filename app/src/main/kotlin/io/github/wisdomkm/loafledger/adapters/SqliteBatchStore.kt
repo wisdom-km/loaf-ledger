@@ -2,17 +2,17 @@ package io.github.wisdomkm.loafledger.adapters
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import io.github.wisdomkm.loafledger.core.application.BatchStore
+import io.github.wisdomkm.loafledger.core.domain.ProductCodes
+import io.github.wisdomkm.loafledger.core.domain.ReminderWindow
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import java.time.Instant
 import java.time.LocalDate
 
 class SqliteBatchStore(context: Context) : BatchStore {
-    private val helper = Helper(context)
+    private val helper = LedgerHelper(context)
 
     override fun productId(name: String): String? = synchronized(helper) {
         helper.readableDatabase.query(
@@ -30,9 +30,9 @@ class SqliteBatchStore(context: Context) : BatchStore {
     }
 
     override fun findOnShelf(name: String, expiry: LocalDate): StoredBatch? = synchronized(helper) {
-        queryOne(
+        SqliteRows.queryOne(helper.readableDatabase, 
             """
-            SELECT $COLUMNS
+            SELECT ${SqliteRows.COLUMNS}
             FROM batch b JOIN product p ON p.id = b.product_id
             WHERE p.name = ? AND b.expiry = ? AND b.status = ?
             ORDER BY b.stocked_at ASC
@@ -101,14 +101,53 @@ class SqliteBatchStore(context: Context) : BatchStore {
     }
 
     override fun setName(batchId: String, name: String): StoredBatch? = synchronized(helper) {
-        val values = ContentValues().apply { put("name", name) }
-        val changed = helper.writableDatabase.update(
-            "batch",
-            values,
-            "id = ?",
-            arrayOf(batchId),
-        )
-        if (changed == 0) null else findById(batchId)
+        val current = findById(batchId) ?: return null
+        if (current.productName == name) return current
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val existing = productId(name)
+            if (existing == null) {
+                val values = ContentValues().apply { put("name", name) }
+                db.update("product", values, "id = ?", arrayOf(current.productId))
+            } else if (existing != current.productId) {
+                val values = ContentValues().apply { put("product_id", existing) }
+                db.update("batch", values, "id = ?", arrayOf(batchId))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        findById(batchId)
+    }
+
+    override fun setPhoto(batchId: String, slot: String, path: String): StoredBatch? = synchronized(helper) {
+        if (path.isBlank()) return null
+        val current = findById(batchId) ?: return null
+        val db = helper.writableDatabase
+        val values = ContentValues()
+        val where: String
+        val args: Array<String>
+        when (slot) {
+            "front" -> {
+                values.put("name_photo_path", path)
+                where = "product_id = ?"
+                args = arrayOf(current.productId)
+            }
+            "date" -> {
+                values.put("photo_path", path)
+                where = "id = ?"
+                args = arrayOf(batchId)
+            }
+            "barcode" -> {
+                values.put("barcode_photo_path", path)
+                where = "id = ?"
+                args = arrayOf(batchId)
+            }
+            else -> return null
+        }
+        db.update("batch", values, where, args)
+        findById(batchId)
     }
 
     override fun setExpiryAndQuantity(batchId: String, expiry: LocalDate, quantity: Int): StoredBatch? =
@@ -163,107 +202,164 @@ class SqliteBatchStore(context: Context) : BatchStore {
         if (changed == 0) null else findById(batchId)
     }
 
-    override fun all(): List<StoredBatch> = synchronized(helper) {
-        val rows = mutableListOf<StoredBatch>()
-        helper.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM batch b JOIN product p ON p.id = b.product_id ORDER BY b.expiry, b.stocked_at",
-            emptyArray(),
-        ).use { cursor ->
-            while (cursor.moveToNext()) rows += read(cursor)
-        }
-        rows
+    override fun recentRemoved(limit: Int): List<StoredBatch> = synchronized(helper) {
+        SqliteRows.queryAll(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.status = ? ORDER BY b.stocked_at DESC LIMIT ?
+            """.trimIndent(),
+            arrayOf(ShelfStatus.REMOVED.name, limit.coerceAtLeast(1).toString()),
+        )
     }
 
-    private fun findById(batchId: String): StoredBatch? {
-        return queryOne(
-            "SELECT $COLUMNS FROM batch b JOIN product p ON p.id = b.product_id WHERE b.id = ?",
+    override fun restoreToShelf(batchId: String): StoredBatch? = synchronized(helper) {
+        val values = ContentValues().apply {
+            put("status", ShelfStatus.ON_SHELF.name)
+            put("reminder_sent", 0)
+        }
+        val changed = helper.writableDatabase.update(
+            "batch",
+            values,
+            "id = ? AND status = ?",
+            arrayOf(batchId, ShelfStatus.REMOVED.name),
+        )
+        if (changed == 0) null else findById(batchId)
+    }
+
+    fun <T> withExclusiveLock(block: () -> T): T = synchronized(helper) { block() }
+
+    fun rebasePhotos(photosDir: String) = synchronized(helper) {
+        BatchPhotoPaths.rebase(helper.writableDatabase, photosDir)
+    }
+
+    override fun all(): List<StoredBatch> = synchronized(helper) {
+        SqliteRows.queryAll(
+            helper.readableDatabase,
+            "SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id ORDER BY b.expiry, b.stocked_at",
+            null,
+        )
+    }
+
+    override fun findById(batchId: String): StoredBatch? = synchronized(helper) {
+        SqliteRows.queryOne(helper.readableDatabase, 
+            "SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id WHERE b.id = ?",
             arrayOf(batchId),
         )
     }
 
-    private fun queryOne(sql: String, args: Array<String>): StoredBatch? {
-        helper.readableDatabase.rawQuery(sql, args).use { cursor ->
-            if (!cursor.moveToFirst()) return null
-            return read(cursor)
-        }
-    }
-
-    private fun read(cursor: Cursor): StoredBatch {
-        return StoredBatch(
-            id = cursor.getString(0),
-            productId = cursor.getString(1),
-            productName = cursor.getString(2),
-            expiry = LocalDate.parse(cursor.getString(3)),
-            quantity = cursor.getInt(4),
-            photoPath = cursor.getString(5),
-            namePhotoPath = cursor.getString(8),
-            stockedAt = Instant.parse(cursor.getString(6)),
-            status = ShelfStatus.valueOf(cursor.getString(7)),
-            reminderAt = if (cursor.isNull(9)) null else Instant.parse(cursor.getString(9)),
-            reminderSent = cursor.getInt(10) == 1,
-            reminderSound = cursor.getString(11).orEmpty(),
-            reminderVibrate = cursor.getInt(12) == 1,
-            barcode = cursor.getString(13).orEmpty(),
-            barcodePhotoPath = cursor.getString(14).orEmpty(),
+    override fun onShelf(): List<StoredBatch> = synchronized(helper) {
+        SqliteRows.queryAll(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.status = ? ORDER BY b.expiry, b.stocked_at
+            """.trimIndent(),
+            arrayOf(ShelfStatus.ON_SHELF.name),
         )
     }
 
-    private class Helper(context: Context) : SQLiteOpenHelper(context, "loaf-ledger.db", null, 5) {
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL(
-                """
-                CREATE TABLE product (
-                  id TEXT PRIMARY KEY NOT NULL,
-                  name TEXT NOT NULL UNIQUE
-                )
-                """.trimIndent(),
-            )
-            db.execSQL(
-                """
-                CREATE TABLE batch (
-                  id TEXT PRIMARY KEY NOT NULL,
-                  product_id TEXT NOT NULL,
-                  expiry TEXT NOT NULL,
-                  quantity INTEGER NOT NULL,
-                  photo_path TEXT NOT NULL,
-                  name_photo_path TEXT NOT NULL DEFAULT '',
-                  stocked_at TEXT NOT NULL,
-                  status TEXT NOT NULL,
-                  reminder_at TEXT,
-                  reminder_sent INTEGER NOT NULL DEFAULT 0,
-                  reminder_sound TEXT NOT NULL DEFAULT '',
-                  reminder_vibrate INTEGER NOT NULL DEFAULT 1,
-                  barcode TEXT NOT NULL DEFAULT '',
-                  barcode_photo_path TEXT NOT NULL DEFAULT ''
-                )
-                """.trimIndent(),
-            )
-        }
+    override fun latestByBarcode(code: String): StoredBatch? = synchronized(helper) {
+        val key = ProductCodes.normalize(code)
+        if (key.isEmpty()) return null
+        SqliteRows.queryOne(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.barcode = ? ORDER BY b.stocked_at DESC LIMIT 1
+            """.trimIndent(),
+            arrayOf(key),
+        )
+    }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            if (oldVersion < 2) {
-                db.execSQL("ALTER TABLE batch ADD COLUMN name_photo_path TEXT NOT NULL DEFAULT ''")
+    override fun findOnShelfByBarcode(code: String, expiry: LocalDate): StoredBatch? = synchronized(helper) {
+        val key = ProductCodes.normalize(code)
+        if (key.isEmpty()) return null
+        SqliteRows.queryOne(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.barcode = ? AND b.expiry = ? AND b.status = ?
+            ORDER BY b.stocked_at ASC LIMIT 1
+            """.trimIndent(),
+            arrayOf(key, expiry.toString(), ShelfStatus.ON_SHELF.name),
+        )
+    }
+
+    override fun nextReminderWindow(now: Instant): ReminderWindow = synchronized(helper) {
+        val upper = ReminderWindow.sqlUpper(now)
+        val near = SqliteRows.queryAll(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.status = ? AND b.reminder_sent = 0 AND b.reminder_at IS NOT NULL AND b.reminder_at <= ?
+            ORDER BY b.reminder_at
+            """.trimIndent(),
+            arrayOf(ShelfStatus.ON_SHELF.name, upper),
+        )
+        val later = SqliteRows.queryOne(helper.readableDatabase, 
+            """
+            SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id
+            WHERE b.status = ? AND b.reminder_sent = 0 AND b.reminder_at IS NOT NULL AND b.reminder_at > ?
+            ORDER BY b.reminder_at ASC LIMIT 1
+            """.trimIndent(),
+            arrayOf(ShelfStatus.ON_SHELF.name, upper),
+        )
+        ReminderWindow.partition(if (later == null) near else near + later, now)
+    }
+
+    override fun rowsNamed(name: String): List<StoredBatch> = synchronized(helper) {
+        SqliteRows.queryAll(helper.readableDatabase, 
+            "SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id WHERE p.name = ?",
+            arrayOf(name),
+        )
+    }
+
+    override fun productNames(): List<String> = synchronized(helper) {
+        val names = mutableListOf<String>()
+        helper.readableDatabase.rawQuery("SELECT name FROM product", null).use { cursor ->
+            while (cursor.moveToNext()) names += cursor.getString(0)
+        }
+        names
+    }
+
+    override fun rowsCoded(code: String): List<StoredBatch> = synchronized(helper) {
+        val key = ProductCodes.normalize(code)
+        if (key.isEmpty()) return emptyList()
+        SqliteRows.queryAll(helper.readableDatabase, 
+            "SELECT ${SqliteRows.COLUMNS} FROM batch b JOIN product p ON p.id = b.product_id WHERE b.barcode = ?",
+            arrayOf(key),
+        )
+    }
+
+    override fun renameAll(targetIds: Set<String>, newName: String): Int = synchronized(helper) {
+        if (newName.isEmpty() || targetIds.isEmpty()) return 0
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val todo = targetIds.mapNotNull { SqliteRows.lookup(db, it) }.filter { it.productName != newName }
+            var anchor = SqliteRows.lookupProduct(db, newName)
+            for (current in todo) {
+                if (anchor == null) {
+                    val values = ContentValues().apply { put("name", newName) }
+                    db.update("product", values, "id = ?", arrayOf(current.productId))
+                    anchor = current.productId
+                } else if (current.productId != anchor) {
+                    val values = ContentValues().apply { put("product_id", anchor) }
+                    db.update("batch", values, "id = ?", arrayOf(current.id))
+                }
             }
-            if (oldVersion < 3) {
-                db.execSQL("ALTER TABLE batch ADD COLUMN reminder_at TEXT")
-                db.execSQL("ALTER TABLE batch ADD COLUMN reminder_sent INTEGER NOT NULL DEFAULT 0")
-            }
-            if (oldVersion < 4) {
-                db.execSQL("ALTER TABLE batch ADD COLUMN reminder_sound TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE batch ADD COLUMN reminder_vibrate INTEGER NOT NULL DEFAULT 1")
-            }
-            if (oldVersion < 5) {
-                db.execSQL("ALTER TABLE batch ADD COLUMN barcode TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE batch ADD COLUMN barcode_photo_path TEXT NOT NULL DEFAULT ''")
-            }
-            if (oldVersion > 5 || newVersion > 5) {
-                throw IllegalStateException("no migration from $oldVersion to $newVersion")
-            }
+            db.execSQL("DELETE FROM product WHERE id NOT IN (SELECT DISTINCT product_id FROM batch)")
+            db.setTransactionSuccessful()
+            todo.size
+        } finally {
+            db.endTransaction()
         }
     }
 
-    private companion object {
-        const val COLUMNS =
-            "b.id, b.product_id, p.name, b.expiry, b.quantity, b.photo_path, b.stocked_at, b.status, b.name_photo_path, b.reminder_at, b.reminder_sent, b.reminder_sound, b.reminder_vibrate, b.barcode, b.barcode_photo_path"
+    fun checkpoint() = synchronized(helper) {
+        helper.writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+            cursor.moveToFirst()
+        }
     }
+
+    fun close() = synchronized(helper) {
+        helper.close()
+    }
+
 }

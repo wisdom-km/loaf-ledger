@@ -2,7 +2,10 @@ package io.github.wisdomkm.loafledger.ui
 
 import io.github.wisdomkm.loafledger.R
 
-private val drinks = listOf("饮", "汁", "茶", "奶", "咖啡", "可乐", "汽水", "珍珍", "啤酒", "豆浆")
+private val drinks = listOf(
+    "饮", "汁", "茶", "奶", "咖啡", "可乐", "汽水", "珍珍", "啤酒", "豆浆",
+    "炖梨", "梨", "雪碧", "苏打", "矿泉", "纯净水", "气泡水", "拿铁", "椰", "乳",
+)
 
 fun foodIcon(name: String): Int {
     return when {

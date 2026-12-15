@@ -1,11 +1,6 @@
 package io.github.wisdomkm.loafledger.ui
 
 import android.content.Intent
-import androidx.compose.material3.TextButton
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -39,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import io.github.wisdomkm.loafledger.adapters.ArkSettings
+import io.github.wisdomkm.loafledger.core.domain.LedgerPreview
+import io.github.wisdomkm.loafledger.core.domain.ThinkGear
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,36 +46,34 @@ import java.io.File
 fun EngineScreen(
     message: String,
     load: suspend () -> ArkSettings,
-    logFile: File,
+    recentLogs: suspend () -> String,
+    exportLog: () -> File?,
     onSave: (ArkSettings) -> Unit,
     onProbe: suspend (ArkSettings) -> String,
+    previewBackup: (File) -> LedgerPreview,
+    exportBackup: (File) -> Unit,
+    restoreBackup: suspend (File) -> String,
+    snapshots: () -> List<File>,
 ) {
     var base by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var thinkingOff by remember { mutableStateOf(true) }
+    var thinkGear by remember { mutableStateOf(ThinkGear.LOW) }
     var testing by remember { mutableStateOf(false) }
     var testNote by remember { mutableStateOf("") }
     var logText by remember { mutableStateOf("正在读取日志…") }
     var exportNote by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var exactAllowed by remember { mutableStateOf(exactAlarmsAllowed(context)) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) exactAllowed = exactAlarmsAllowed(context)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     LaunchedEffect(Unit) {
         val current = load()
         base = current.baseUrl
         model = current.model
         key = current.apiKey
         thinkingOff = current.thinkingDisabled
-        logText = withContext(Dispatchers.IO) { recentLog(logFile) }
+        thinkGear = ThinkGear.stored(current.thinkGear)
+        logText = recentLogs()
     }
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -90,12 +86,7 @@ fun EngineScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (message.isNotBlank()) Text(message)
-            if (!exactAllowed) {
-                Text("系统还不允许准时提醒。允许之后，闹铃才会卡在这个钟点。")
-                TextButton(onClick = { openExactAlarmSettings(context) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("允许准时提醒")
-                }
-            }
+            AlarmCheckCard()
             Text("火山引擎", style = MaterialTheme.typography.titleLarge)
             Text("地址和密钥要成对。按量付费和套餐的地址不能混用。密钥只留在这台手机上。")
             OutlinedTextField(
@@ -121,26 +112,37 @@ fun EngineScreen(
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
             )
+            Text("助手思考", style = MaterialTheme.typography.titleMedium)
+            Text("默认最低，问一句很快。中档和高档想得更久。")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(ThinkGear.LOW to "最低", ThinkGear.MID to "中档", ThinkGear.HIGH to "高档").forEach { (value, label) ->
+                    FilterChip(
+                        selected = thinkGear == value,
+                        onClick = { thinkGear = value },
+                        label = { Text(label) },
+                    )
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("关闭深度思考")
-                    Text("打开后直接回答。模型不认这个选项时，会自动改回原来的请求。")
+                    Text("拍照时关闭深度思考")
+                    Text("只影响认照片。打开后拍照不再思考。模型不认这个选项时，会自动改回原来的请求。")
                 }
                 Switch(checked = thinkingOff, onCheckedChange = { thinkingOff = it })
             }
             Button(
-                onClick = { onSave(ArkSettings(base, model, key, thinkingOff)) },
+                onClick = { onSave(ArkSettings(base, model, key, thinkingOff, thinkGear)) },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text("保存") }
             Button(
                 onClick = {
                     testing = true
                     scope.launch {
-                        testNote = onProbe(ArkSettings(base, model, key, thinkingOff))
-                        logText = withContext(Dispatchers.IO) { recentLog(logFile) }
+                        testNote = onProbe(ArkSettings(base, model, key, thinkingOff, thinkGear))
+                        logText = recentLogs()
                         testing = false
                     }
                 },
@@ -148,6 +150,7 @@ fun EngineScreen(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text(if (testing) "正在测试连通…" else "测试连通") }
             if (testNote.isNotBlank()) Text(testNote)
+            LedgerBackupCard(previewBackup, exportBackup, restoreBackup, snapshots)
             Text("日志", style = MaterialTheme.typography.titleLarge)
             Text("最近 3 条。左右滑动能看完这一条。完整的用下面导出。密钥不会出现在这里。")
             Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp) {
@@ -164,27 +167,16 @@ fun EngineScreen(
             }
             Button(
                 onClick = {
-                    exportNote = if (shareLog(context, logFile)) "" else "还没有日志，没法导出。"
+                    scope.launch {
+                        val file = withContext(Dispatchers.IO) { exportLog() }
+                        exportNote = if (file != null && shareLog(context, file)) "" else "还没有日志，没法导出。"
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) { Text("导出日志") }
             if (exportNote.isNotBlank()) Text(exportNote)
         }
     }
-}
-
-private fun recentLog(file: File): String {
-    if (!file.isFile || file.length() == 0L) return "还没有日志。"
-    val raw = if (file.length() > 48_000L) {
-        file.inputStream().use { input ->
-            input.skip(file.length() - 48_000L)
-            input.bufferedReader().readText().substringAfter('\n')
-        }
-    } else {
-        file.readText()
-    }
-    val lines = raw.lineSequence().map { scrub(it) }.filter { it.isNotBlank() }.toList().takeLast(3)
-    return if (lines.isEmpty()) "还没有日志。" else lines.joinToString("\n")
 }
 
 @Composable
@@ -199,13 +191,6 @@ private fun LogRow(line: String) {
             maxLines = 1,
         )
     }
-}
-
-private fun scrub(line: String): String {
-    return line
-        .replace(Regex("(?i)bearer\\s+\\S+"), "Bearer ***")
-        .replace(Regex("sk-[A-Za-z0-9_-]{8,}"), "sk-***")
-        .replace(Regex("(?i)(api[_-]?key\\s*[=:]\\s*)\\S+"), "$1***")
 }
 
 private fun shareLog(context: android.content.Context, file: File): Boolean {

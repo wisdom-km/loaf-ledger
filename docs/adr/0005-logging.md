@@ -16,7 +16,7 @@
 
 ## 后果
 
-core 依赖 `AppLogger`。装配根把事件写到 Logcat 标签 `LoafLedger` 和 `files/logs/loaf-ledger.log`。设置页可以分享这个文件。
+core 依赖 `AppLogger`。装配根把事件写到 Logcat 标签 `LoafLedger`，并按天写到 `files/logs/loaf-ledger-YYYY-MM-DD.log`。只留今天和昨天。设置页可以分享这两天。
 
 ## 状态
 

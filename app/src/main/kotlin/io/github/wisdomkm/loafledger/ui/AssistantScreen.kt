@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +14,12 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,28 +40,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.wisdomkm.loafledger.R
+import io.github.wisdomkm.loafledger.assistant.TalkCard
 
 @Composable
 fun AssistantScreen(
     lines: List<ChatLine>,
     busy: Boolean,
     onAsk: (String) -> Unit,
+    onToggleThought: (Int) -> Unit,
     onSettings: () -> Unit,
+    onOpen: (String) -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
-    var elapsed by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    LaunchedEffect(busy) {
-        elapsed = 0
-        if (!busy) return@LaunchedEffect
-        while (true) {
-            delay(1000)
-            elapsed += 1
-        }
-    }
-    LaunchedEffect(lines.size, busy, imeOpen) {
-        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
+    val tail = lines.lastOrNull()
+    LaunchedEffect(lines.size, tail?.text?.length, tail?.thought?.length, busy, imeOpen) {
+        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
     }
     fun send() {
         val text = draft.trim()
@@ -81,7 +78,7 @@ fun AssistantScreen(
                     Text("可以说：16号晚上8点提醒我蛋糕要到期。也可以说卖掉，或改个数。入库还是要拍照。")
                 }
             }
-            items(lines) { line ->
+            itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (line.mine) Arrangement.End else Arrangement.Start,
@@ -99,16 +96,20 @@ fun AssistantScreen(
                             Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                         } else {
                             Column {
-                                if (line.thought.isNotBlank()) ThoughtBlock(line.thought)
-                                ReplyBody(line.text)
+                                if (line.live && line.text.isBlank()) {
+                                    ThinkingCaption(line.thought, line.thoughtOpen) { onToggleThought(index) }
+                                } else if (line.thought.isNotBlank()) {
+                                    ThoughtFold(line.thought, "已思考", line.thoughtOpen) { onToggleThought(index) }
+                                }
+                                if (line.text.isNotBlank()) ReplyBody(line.text)
+                                if (!line.live && line.cards.isNotEmpty()) {
+                                    line.cards.forEach { card ->
+                                        GoodsCard(card) { onOpen(card.name) }
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
-            if (busy) {
-                item {
-                    Text(if (elapsed == 0) "正在思考中" else "正在思考中 · ${elapsed}秒")
                 }
             }
         }
@@ -140,16 +141,67 @@ fun AssistantScreen(
 }
 
 @Composable
-private fun ThoughtBlock(text: String) {
-    Column(
+private fun ThinkingCaption(text: String, open: Boolean, onToggle: () -> Unit) {
+    var elapsed by androidx.compose.runtime.remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            elapsed += 1
+        }
+    }
+    val caption = if (elapsed == 0) "正在思考中" else "正在思考中 · ${elapsed}秒"
+    ThoughtFold(text, caption, open, onToggle)
+}
+
+@Composable
+private fun ThoughtFold(text: String, caption: String, open: Boolean, onToggle: () -> Unit) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(text.length, open) {
+        if (open) scroll.scrollTo(scroll.maxValue)
+    }
+    Column(Modifier.fillMaxWidth()) {
+        TextButton(onClick = onToggle) {
+            Text(
+                (if (open) "▾ " else "▸ ") + caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+        if (open && text.isNotBlank()) {
+            Column(
+                Modifier
+                    .heightIn(max = 160.dp)
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 14.dp)
+                    .padding(bottom = 4.dp),
+            ) {
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoodsCard(card: TalkCard, onOpen: () -> Unit) {
+    Row(
         Modifier
-            .heightIn(max = 160.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp)
-            .padding(top = 10.dp),
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Text("思考", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PhotoThumb(
+            card.photo,
+            card.name,
+            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+            maxPx = 256,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(card.name, style = MaterialTheme.typography.titleMedium)
+            Text("${card.expiry}  ·  ${card.quantity} 个", style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 

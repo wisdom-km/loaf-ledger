@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
+import io.github.wisdomkm.loafledger.core.domain.ThinkGear
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
@@ -17,6 +18,7 @@ data class ArkSettings(
     val model: String = "",
     val apiKey: String = "",
     val thinkingDisabled: Boolean = true,
+    val thinkGear: String = ThinkGear.LOW,
 ) {
     val ready: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank()
@@ -66,6 +68,7 @@ class SettingsStore(
             model = prefs[MODEL].orEmpty(),
             apiKey = prefs[KEY].orEmpty(),
             thinkingDisabled = prefs[THINKING] ?: true,
+            thinkGear = ThinkGear.stored(prefs[GEAR]),
         )
     }
 
@@ -75,6 +78,7 @@ class SettingsStore(
             prefs[MODEL] = settings.model.trim()
             prefs[KEY] = settings.apiKey.trim()
             prefs[THINKING] = settings.thinkingDisabled
+            prefs[GEAR] = ThinkGear.stored(settings.thinkGear)
         }
         logger.log(
             LogEvent(
@@ -87,6 +91,7 @@ class SettingsStore(
                     "model_set" to settings.model.isNotBlank().toString(),
                     "key_set" to settings.apiKey.isNotBlank().toString(),
                     "thinking_off" to settings.thinkingDisabled.toString(),
+                    "think_gear" to ThinkGear.stored(settings.thinkGear),
                 ),
             ),
         )
@@ -172,6 +177,7 @@ class SettingsStore(
         val MODEL = stringPreferencesKey("model")
         val KEY = stringPreferencesKey("api_key")
         val THINKING = booleanPreferencesKey("thinking_disabled")
+        val GEAR = stringPreferencesKey("think_gear")
         val HOUR = intPreferencesKey("reminder_hour")
         val MINUTE = intPreferencesKey("reminder_minute")
         val VIBRATE = booleanPreferencesKey("reminder_vibrate")

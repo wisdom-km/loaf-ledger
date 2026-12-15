@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ fun ZoomScreen(
             userScrollEnabled = scale <= 1.05f,
         ) { item ->
             val shown = item == page
+            val pageNow = rememberUpdatedState(page)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -80,10 +82,10 @@ fun ZoomScreen(
                             Modifier
                         },
                     )
-                    .pointerInput(item) {
+                    .pointerInput(item, page) {
                         detectTapGestures(
                             onDoubleTap = {
-                                if (!shown) return@detectTapGestures
+                                if (item != pageNow.value) return@detectTapGestures
                                 if (scale > 1.05f) {
                                     scale = 1f
                                     offset = Offset.Zero
@@ -106,7 +108,7 @@ fun ZoomScreen(
                             translationY = offset.y
                         }
                     },
-                    sample = 1,
+                    maxPx = 2048,
                     scale = ContentScale.Fit,
                 )
             }

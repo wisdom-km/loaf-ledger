@@ -13,19 +13,24 @@ android {
         applicationId = "io.github.wisdomkm.loafledger"
         minSdk = 24
         targetSdk = 37
-        versionCode = 29
-        versionName = "0.2.27"
+        versionCode = 40
+        versionName = "0.2.38"
     }
 
     buildTypes {
         release {
             optimization {
-                enable = false
+                enable = true
             }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -51,5 +56,6 @@ dependencies {
     implementation(libs.json)
     implementation(libs.coroutines.android)
     implementation(libs.zxing)
+    coreLibraryDesugaring(libs.desugarJdkLibs)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

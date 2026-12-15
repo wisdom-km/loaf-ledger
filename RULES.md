@@ -27,9 +27,11 @@
 
 ## 依赖
 
-允许：AndroidX、Compose、OkHttp、DataStore、org.json、JUnit、Kotlin 协程。版本写在 `gradle/libs.versions.toml`。
+允许：AndroidX、Compose、OkHttp、DataStore、org.json、JUnit、Kotlin 协程、`com.android.tools:desugar_jdk_libs` 2.1.5。版本写在 `gradle/libs.versions.toml`。
 
-新增依赖要写用途和许可证。不引入第二套网络库或第二套数据库。
+desugar 的用途：`minSdk` 仍是 24，代码里的 `java.time` 要在 Android 7.0 和 7.1 上能跑。许可证 Apache-2.0。
+
+新增依赖要写用途和许可证。不引入第二套网络库或第二套数据库。不引入第二套图片库。图片用 `LruCache`、`BitmapFactory` 和 `ExifInterface`。
 
 ## 提交和 PR
 
