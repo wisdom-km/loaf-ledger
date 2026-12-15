@@ -19,6 +19,7 @@ import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.KnownNames
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ProductCodes
+import io.github.wisdomkm.loafledger.core.domain.PullVisit
 import io.github.wisdomkm.loafledger.core.domain.ReminderPlan
 import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
@@ -32,6 +33,7 @@ import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -120,6 +122,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     val pullLines: StateFlow<List<String>> = _pullLines
     private var hiddenPull = emptySet<String>()
     private var shownPull = emptyList<String>()
+    private var hostVisible = false
     private var generation = 0
     private var requestId: String? = null
     private var heldBarcode: Held? = null
@@ -131,7 +134,9 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     init {
         refresh()
         viewModelScope.launch {
-            graph.arrivedTick.collect { publishPull() }
+            graph.arrivedTick.drop(1).collect {
+                if (hostVisible && ReminderPlan.opens(PullVisit.CLOCK)) publishPull(fromClock = true)
+            }
         }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -139,14 +144,21 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
                 prepareSounds()
             }
             refresh()
-            publishPull()
+            if (ReminderPlan.opens(PullVisit.START)) publishPull()
         }
     }
 
-    /** Opening the app, or coming back to it, shows due pulls again. */
-    fun onHostResume() {
-        hiddenPull = emptySet()
-        publishPull()
+    fun onHostStart() {
+        hostVisible = true
+    }
+
+    /** Leaving the app hides the list. Coming back does not open it again. */
+    fun onHostStop() {
+        hostVisible = false
+        if (!ReminderPlan.opens(PullVisit.RETURN)) {
+            shownPull = emptyList()
+            _pullLines.value = emptyList()
+        }
     }
 
     fun dismissPull() {
@@ -155,11 +167,11 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         _pullLines.value = emptyList()
     }
 
-    private fun publishPull() {
+    private fun publishPull(fromClock: Boolean = false) {
         viewModelScope.launch {
             val due = withContext(Dispatchers.IO) {
                 ReminderPlan.arrived(graph.store.all(), Instant.now())
-            }.filter { it.id !in hiddenPull }
+            }.filter { fromClock || it.id !in hiddenPull }
             shownPull = due.map { it.id }
             _pullLines.value = due.map { "${it.productName}，${it.quantity} 个" }
             if (due.isNotEmpty()) {

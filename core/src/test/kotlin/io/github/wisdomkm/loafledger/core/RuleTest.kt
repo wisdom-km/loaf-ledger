@@ -19,6 +19,7 @@ import io.github.wisdomkm.loafledger.core.domain.MonthBoard
 import io.github.wisdomkm.loafledger.core.domain.ProductCodes
 import io.github.wisdomkm.loafledger.core.domain.NextChime
 import io.github.wisdomkm.loafledger.core.domain.ProductBoard
+import io.github.wisdomkm.loafledger.core.domain.PullVisit
 import io.github.wisdomkm.loafledger.core.domain.ReminderPlan
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -487,6 +488,9 @@ class RuleTest {
         val listed = ReminderPlan.arrived(listOf(pear, cakeLater, nextWeek), at1305, shanghai)
         assertEquals(listOf("pear", "cake"), listed.map { it.id })
         assertTrue(ReminderPlan.pending(listOf(cakeLater), at1305).isEmpty())
+        assertTrue(ReminderPlan.opens(PullVisit.START))
+        assertTrue(ReminderPlan.opens(PullVisit.CLOCK))
+        assertFalse(ReminderPlan.opens(PullVisit.RETURN))
     }
 
     @Test

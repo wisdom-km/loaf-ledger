@@ -16,7 +16,11 @@ object ReminderWhen {
     }
 }
 
+enum class PullVisit { START, RETURN, CLOCK }
+
 object ReminderPlan {
+    /** A full start shows the pull list once. Coming back from another app does not. A clock does. */
+    fun opens(visit: PullVisit): Boolean = visit != PullVisit.RETURN
     /** On-shelf batches that are overdue, due today, or due tomorrow. */
     fun mention(batches: List<StoredBatch>, today: LocalDate): List<StoredBatch> {
         val until = today.plusDays(1)

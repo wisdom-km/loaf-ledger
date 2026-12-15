@@ -43,7 +43,7 @@ class ShelfTalk(private val graph: AppGraph) {
         val rows = onShelf()
         val requestId = UUID.randomUUID().toString()
         val reply = graph.reader.complete(prompt(history, focus, rows, today, soon), requestId)
-        if (!reply.reached) return TalkReply("这次没有连上。可以过一会儿再问。编号 $requestId")
+        if (!reply.reached) return TalkReply("这一问没有回来。可以再说一遍。编号 $requestId")
         if (reply.content.isBlank()) {
             return TalkReply("这次没有答上来。可以再说一遍。编号 $requestId", reply.reasoning)
         }

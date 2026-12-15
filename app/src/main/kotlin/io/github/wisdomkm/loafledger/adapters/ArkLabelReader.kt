@@ -34,7 +34,12 @@ class ArkLabelReader(
         .callTimeout(60, TimeUnit.SECONDS)
         .build(),
 ) {
-    private val talkClient = client.newBuilder().callTimeout(120, TimeUnit.SECONDS).build()
+    private val talkClient = client.newBuilder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(120, TimeUnit.SECONDS)
+        .build()
     suspend fun readName(path: String, requestId: String): LabelRead {
         return readShot(path, requestId, shot = "name", prompt = NAME_PROMPT, take = Take.NAME)
     }
@@ -50,15 +55,33 @@ class ArkLabelReader(
     suspend fun complete(prompt: String, requestId: String): ModelReply {
         val current = settings.read()
         if (!current.ready) return ModelReply()
-        val response = talk(current, prompt, sendThinkingOff = false)
-        if (response.code == 400) {
-            log(LogLevel.WARN, "agent_retry", requestId, mapOf("http" to "400", "drop" to "thinking"))
-            val again = talk(current, prompt, sendThinkingOff = true)
-            if (again.error != null || again.code !in 200..299) return ModelReply()
-            return ModelReply(again.content, again.reasoning, reached = true)
+        val started = System.nanoTime()
+        var response = talk(current, prompt, sendThinkingOff = false)
+        if (response.code == 400 || response.code == 0) {
+            log(
+                LogLevel.WARN,
+                "agent_retry",
+                requestId,
+                mapOf(
+                    "http" to response.code.toString(),
+                    "drop" to "thinking",
+                    "cause" to response.error?.javaClass?.simpleName.orEmpty(),
+                    "duration_ms" to millisSince(started),
+                ),
+            )
+            response = talk(current, prompt, sendThinkingOff = true)
         }
         if (response.error != null || response.code !in 200..299) {
-            log(LogLevel.ERROR, "agent_failed", requestId, mapOf("http" to response.code.toString()))
+            log(
+                LogLevel.ERROR,
+                "agent_failed",
+                requestId,
+                mapOf(
+                    "http" to response.code.toString(),
+                    "cause" to response.error?.javaClass?.simpleName.orEmpty(),
+                    "duration_ms" to millisSince(started),
+                ),
+            )
             return ModelReply()
         }
         return ModelReply(response.content, response.reasoning, reached = true)
@@ -276,6 +299,10 @@ class ArkLabelReader(
             else -> "没有通（HTTP $code）"
         }
         return "$reason。编号 $requestId"
+    }
+
+    private fun millisSince(started: Long): String {
+        return ((System.nanoTime() - started) / 1_000_000L).toString()
     }
 
     private fun log(level: LogLevel, event: String, requestId: String, fields: Map<String, String>) {

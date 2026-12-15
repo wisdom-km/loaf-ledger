@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
-                            if (event == Lifecycle.Event.ON_RESUME) model.onHostResume()
+                            if (event == Lifecycle.Event.ON_START) model.onHostStart()
+                            if (event == Lifecycle.Event.ON_STOP) model.onHostStop()
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
