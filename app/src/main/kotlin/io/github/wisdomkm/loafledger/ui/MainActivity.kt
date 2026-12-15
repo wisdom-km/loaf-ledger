@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
-                            if (event == Lifecycle.Event.ON_RESUME) model.onHostResume()
+                            if (event == Lifecycle.Event.ON_START) model.onHostStart()
+                            if (event == Lifecycle.Event.ON_STOP) model.onHostStop()
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
                         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -279,7 +280,7 @@ private fun ShopShell(
 private fun PullDueDialog(lines: List<String>, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("到点要下架") },
+        title = { Text("今天要下架的商品") },
         text = {
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                 Text(lines.joinToString("\n"))

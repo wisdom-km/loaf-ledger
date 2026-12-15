@@ -10,6 +10,7 @@ import io.github.wisdomkm.loafledger.core.domain.KnownNames
 import io.github.wisdomkm.loafledger.core.domain.Due
 import io.github.wisdomkm.loafledger.core.domain.HomeBoard
 import io.github.wisdomkm.loafledger.core.domain.ShelfAnswer
+import io.github.wisdomkm.loafledger.core.domain.ShelfSlice
 import io.github.wisdomkm.loafledger.core.domain.ShelfBrief
 import io.github.wisdomkm.loafledger.core.domain.ShelfQuestion
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
@@ -18,6 +19,7 @@ import io.github.wisdomkm.loafledger.core.domain.MonthBoard
 import io.github.wisdomkm.loafledger.core.domain.ProductCodes
 import io.github.wisdomkm.loafledger.core.domain.NextChime
 import io.github.wisdomkm.loafledger.core.domain.ProductBoard
+import io.github.wisdomkm.loafledger.core.domain.PullVisit
 import io.github.wisdomkm.loafledger.core.domain.ReminderPlan
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -164,6 +166,25 @@ class RuleTest {
             ShelfAnswer.lookup("帮我查蛋糕这个商品一共有几个。", names)!!,
         )
         assertEquals(oneKind, total)
+        val pullLookup = ShelfAnswer.lookup("帮我查查有几个商品需要下架。", names)!!
+        assertFalse(pullLookup.full)
+        assertTrue(pullLookup.pull)
+        val pull = ShelfAnswer.text(rows, today, 3, pullLookup)
+        assertTrue(pull.startsWith("需要下架的一共有 1 个。"))
+        assertTrue(pull.contains("蛋糕"))
+        assertFalse(pull.contains("草莓蛋糕"))
+        assertFalse(pull.contains("未过期"))
+        assertFalse(pull.contains("今天是"))
+        val namedPull = ShelfAnswer.text(
+            rows,
+            today,
+            3,
+            ShelfAnswer.lookup("蛋糕有几个需要下架", names)!!,
+        )
+        assertTrue(namedPull.startsWith("蛋糕需要下架的一共有 1 个。"))
+        assertFalse(namedPull.contains("2026-12-25"))
+        assertTrue(ShelfAnswer.asksPull("帮我查查有几个商品需要下架。"))
+        assertFalse(ShelfAnswer.asksPull("把蛋糕下架"))
         assertNull(ShelfAnswer.lookup("有几个呀？", names))
         assertTrue(ShelfAnswer.asksCount("有几个呀？"))
         assertEquals(
@@ -171,6 +192,45 @@ class RuleTest {
             ShelfAnswer.lookup("草莓蛋糕一共有几个", names)!!.name,
         )
         assertNull(ShelfAnswer.lookup("把蛋糕下架", names))
+        assertNull(ShelfAnswer.lookup("帮我查查", names))
+        assertTrue(ShelfAnswer.lookup("帮我查查哪些货", names)!!.full)
+        assertNull(ShelfSlice.toLookup(ShelfSlice.parse("""{"filter":"all","name":""}"""), names, allowFull = false))
+        val soonChoice = ShelfSlice.toLookup(ShelfSlice.parse("""{"filter":"soon","name":""}"""), names, false)!!
+        val soonText = ShelfAnswer.text(rows, today, 3, soonChoice)
+        assertTrue(soonText.startsWith("快要过期的一共有 1 个。"))
+        assertFalse(soonText.contains("草莓蛋糕"))
+        assertFalse(soonText.contains("未过期"))
+        val pulled = ShelfSlice.toLookup(ShelfSlice.parse("""{"filter":"pull","name":""}"""), names, false)!!
+        assertTrue(pulled.pull)
+        assertFalse(ShelfAnswer.text(rows, today, 3, pulled).contains("草莓蛋糕"))
+        assertNull(ShelfSlice.toLookup(ShelfSlice.parse("""{"filter":"named","name":"面包"}"""), names, false))
+        val one = ShelfSlice.toLookup(ShelfSlice.parse("""{"filter":"soon","name":"蛋糕"}"""), names, false)!!
+        assertEquals("蛋糕", one.name)
+        assertTrue(ShelfAnswer.dumps("今天是 2026-12-15。\n未过期\n· 蛋糕 · 1个\n· 面包 · 1个"))
+        assertFalse(ShelfAnswer.dumps("已改到 20:00"))
+        val asked = "帮我查一下 20 号以后的，有几个品要过期呢?"
+        val byDay = ShelfAnswer.lookup(asked, names, today)!!
+        assertEquals(LocalDate.parse("2026-12-20"), byDay.from)
+        assertNull(byDay.dues)
+        val after = ShelfAnswer.text(
+            listOf(
+                batch("early", LocalDate.parse("2026-12-16"), productName = "蛋糕").copy(quantity = 2),
+                batch("on", LocalDate.parse("2026-12-20"), productName = "面包"),
+            ),
+            today,
+            3,
+            byDay,
+        )
+        assertTrue(after.startsWith("12月20日及以后要到期的一共有 1 个。"))
+        assertTrue(after.contains("面包"))
+        assertFalse(after.contains("蛋糕"))
+        assertFalse(after.contains("草莓蛋糕"))
+        val fromModel = ShelfSlice.toLookup(
+            ShelfSlice.parse("""{"filter":"after","day":"2026-12-20","name":""}"""),
+            names,
+            false,
+        )!!
+        assertEquals(LocalDate.parse("2026-12-20"), fromModel.from)
     }
 
     @Test
@@ -410,11 +470,27 @@ class RuleTest {
         assertEquals(waiting.reminderAt, ReminderPlan.upcoming(listOf(waiting), dueAt))
         val sent = row.copy(reminderSent = true)
         val later = row.copy(id = "later", reminderAt = Instant.parse("2026-12-16T13:00:00Z"))
+        val tomorrow = row.copy(id = "tomorrow", reminderAt = Instant.parse("2026-12-17T00:30:00Z"))
         val gone = row.copy(id = "gone", status = ShelfStatus.REMOVED)
         val quiet = batch("quiet", LocalDate.parse("2026-12-17"), productName = "面包")
-        val open = ReminderPlan.arrived(listOf(sent, later, gone, quiet), dueAt)
-        assertEquals(listOf("cake"), open.map { it.id })
+        val open = ReminderPlan.arrived(listOf(sent, later, tomorrow, gone, quiet), dueAt, ZoneId.of("UTC"))
+        assertEquals(listOf("cake", "later"), open.map { it.id })
         assertTrue(ReminderPlan.pending(listOf(sent), dueAt).isEmpty())
+        assertTrue(ReminderPlan.pending(listOf(later), dueAt).isEmpty())
+        val shanghai = ZoneId.of("Asia/Shanghai")
+        val at1305 = Instant.parse("2026-12-15T05:05:00Z")
+        val pear = batch("pear", LocalDate.parse("2026-12-16"), productName = "炖梨")
+            .copy(reminderAt = Instant.parse("2026-12-14T20:25:00Z"))
+        val cakeLater = batch("cake", LocalDate.parse("2026-12-16"), productName = "蛋糕")
+            .copy(quantity = 2, reminderAt = Instant.parse("2026-12-15T06:00:00Z"))
+        val nextWeek = batch("next", LocalDate.parse("2026-12-20"), productName = "炖梨")
+            .copy(reminderAt = Instant.parse("2026-12-19T13:00:00Z"))
+        val listed = ReminderPlan.arrived(listOf(pear, cakeLater, nextWeek), at1305, shanghai)
+        assertEquals(listOf("pear", "cake"), listed.map { it.id })
+        assertTrue(ReminderPlan.pending(listOf(cakeLater), at1305).isEmpty())
+        assertTrue(ReminderPlan.opens(PullVisit.START))
+        assertTrue(ReminderPlan.opens(PullVisit.CLOCK))
+        assertFalse(ReminderPlan.opens(PullVisit.RETURN))
     }
 
     @Test
