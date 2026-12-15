@@ -76,7 +76,8 @@ class SameGoods(
     }
 
     private fun onShelf(batchId: String): StoredBatch? {
-        return store.all().firstOrNull { it.id == batchId && it.status == ShelfStatus.ON_SHELF }
+        val row = store.findById(batchId) ?: return null
+        return row.takeIf { it.status == ShelfStatus.ON_SHELF }
     }
 
     private fun reject(event: String, requestId: String, batchId: String): ReviseOutcome.Rejected {

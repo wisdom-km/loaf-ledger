@@ -48,13 +48,13 @@ class ShelfEdit(
     }
 
     fun copyTone(batchId: String, sound: String, vibrate: Boolean) {
-        val current = store.all().firstOrNull { it.id == batchId } ?: return
+        val current = store.findById(batchId) ?: return
         if (current.reminderAt == null) return
         store.setReminder(batchId, current.reminderAt, current.reminderSent, sound, vibrate)
     }
 
     fun markReminderSent(batchId: String) {
-        val current = store.all().firstOrNull { it.id == batchId } ?: return
+        val current = store.findById(batchId) ?: return
         store.setReminder(batchId, current.reminderAt, sent = true, current.reminderSound, current.reminderVibrate)
     }
 
@@ -65,6 +65,16 @@ class ShelfEdit(
             return RejectReason.NO_BATCH_TO_MERGE
         }
         log(LogLevel.INFO, "batch_removed", requestId, batchId)
+        return null
+    }
+
+    fun restoreBatch(batchId: String, requestId: String): RejectReason? {
+        val updated = store.restoreToShelf(batchId)
+        if (updated == null) {
+            log(LogLevel.ERROR, "batch_restore_failed", requestId, batchId)
+            return RejectReason.NO_BATCH_TO_MERGE
+        }
+        log(LogLevel.INFO, "batch_restored", requestId, batchId)
         return null
     }
 

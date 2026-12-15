@@ -31,6 +31,18 @@ class StockInTest {
     }
 
     @Test
+    fun aRemovedBatchStillRemembersTheBarcode() {
+        store.insert(prior().copy(status = ShelfStatus.REMOVED))
+        val ready = stockIn.prepare(sample(name = "新名字")) as PrepareResult.Ready
+        assertEquals("荔枝珍珍", ready.name)
+        assertEquals(CODE, ready.barcode)
+        val saved = stockIn.commit(ready, addToExisting = false) as CommitResult.Saved
+        val row = store.all().single { it.id == saved.batchId }
+        assertEquals(CODE, row.barcode)
+        assertEquals("code.jpg", row.barcodePhotoPath)
+    }
+
+    @Test
     fun savesANewBatchWhenTheNameAndDateAreNew() {
         val saved = commit(sample(), addToExisting = false) as CommitResult.Saved
         assertEquals(false, saved.merged)

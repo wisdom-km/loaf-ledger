@@ -21,19 +21,18 @@ class GoodsName(
         val next = NameText.normalize(to)
         if (next.isEmpty()) return RenameOutcome.Rejected(RejectReason.BLANK_NAME)
         val previous = NameText.normalize(from)
-        val rows = store.all()
-        val named = rows.filter { NameText.normalize(it.productName) == previous }
+        val named = store.rowsNamed(previous)
         if (named.isEmpty()) return RenameOutcome.Rejected(RejectReason.NO_BATCH_TO_MERGE)
         val codes = named.map { ProductCodes.normalize(it.barcode) }.filter { it.isNotEmpty() }.toSet()
-        val targets = rows.filter { batch ->
+        val extra = codes.flatMap { store.rowsCoded(it) }
+        val targets = (named + extra).distinctBy { it.id }.filter { batch ->
             NameText.normalize(batch.productName) == previous ||
                 (codes.isNotEmpty() && ProductCodes.normalize(batch.barcode) in codes)
         }
-        var changed = 0
-        targets.forEach { batch ->
-            if (batch.productName == next) return@forEach
-            if (store.setName(batch.id, next) != null) changed += 1
-        }
+        val changed = store.renameAll(
+            targets.filter { it.productName != next }.map { it.id }.toSet(),
+            next,
+        )
         logger.log(
             LogEvent(
                 level = LogLevel.INFO,

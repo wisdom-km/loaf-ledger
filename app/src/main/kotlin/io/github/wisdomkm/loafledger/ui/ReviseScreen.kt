@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,17 +32,27 @@ fun ReviseScreen(
     dateText: String,
     quantity: String,
     note: String,
+    busy: Boolean = false,
     onDate: (String) -> Unit,
     onQuantity: (String) -> Unit,
     onSave: () -> Unit,
+    onReplace: (String, String) -> Unit,
+    onDenied: () -> Unit,
+    onUnreadable: () -> Unit,
 ) {
+    val front = rememberPhotoPick({ onReplace("front", it) }, onDenied, onUnreadable)
+    val date = rememberPhotoPick({ onReplace("date", it) }, onDenied, onUnreadable)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(if (adding) "再记一批" else "改这一批", style = MaterialTheme.typography.headlineMedium)
         Text(
-            if (adding) "还是这一种货，沿用已经有的照片。填上新的到期日和个数。" else "改到期日或个数。照片还用原来的。",
+            if (adding) {
+                "还是这一种货。可以换正面，日期和个数在下面填。"
+            } else {
+                "可以换照片，也可以改到期日和个数。条码仍留着。"
+            },
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -51,11 +62,20 @@ fun ReviseScreen(
                 path = batch.namePhotoPath.ifBlank { batch.photoPath },
                 description = batch.productName,
                 modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
-                sample = 4,
+                maxPx = 720,
             )
             Column {
                 Text(batch.productName, style = MaterialTheme.typography.titleLarge)
                 Text("原来的到期日 ${batch.expiry}")
+                if (batch.barcode.isNotBlank()) Text("条码已记下")
+                Row {
+                    TextButton(onClick = front.camera) { Text("重拍正面") }
+                    TextButton(onClick = front.album) { Text("相册") }
+                }
+                Row {
+                    TextButton(onClick = date.camera) { Text("重拍日期") }
+                    TextButton(onClick = date.album) { Text("相册") }
+                }
             }
         }
         OutlinedTextField(
@@ -75,8 +95,8 @@ fun ReviseScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         if (note.isNotBlank()) Text(note)
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text(if (adding) "记下这一批" else "保存")
+        Button(onClick = onSave, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(if (busy) "正在保存…" else if (adding) "记下这一批" else "保存")
         }
     }
 }

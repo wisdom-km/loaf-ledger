@@ -45,6 +45,18 @@ class GoodsNameTest {
     }
 
     @Test
+    fun renamingOntoAnExistingNameUsesThatProduct() {
+        store.insert(row("bread", "面包", "69012341", ShelfStatus.ON_SHELF).copy(productId = "p-bread"))
+        store.insert(row("cake", "蛋糕", "69012342", ShelfStatus.ON_SHELF).copy(productId = "p-cake"))
+        val outcome = goods.rename("面包", "蛋糕", "req")
+        assertTrue(outcome is RenameOutcome.Saved)
+        val moved = store.all().single { it.id == "bread" }
+        assertEquals("蛋糕", moved.productName)
+        assertEquals("p-cake", moved.productId)
+        assertEquals("69012341", moved.barcode)
+    }
+
+    @Test
     fun aBlankNameIsRejected() {
         store.insert(row("one", "徐园炖梨", "69275731533374", ShelfStatus.ON_SHELF))
         val outcome = goods.rename("徐园炖梨", "  ", "req") as RenameOutcome.Rejected

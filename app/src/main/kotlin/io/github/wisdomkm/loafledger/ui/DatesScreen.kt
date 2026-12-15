@@ -104,6 +104,14 @@ fun DatesScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("同一个品名，按到期日分开。")
+            val coded = rows.count { it.barcode.isNotBlank() }
+            if (rows.isNotEmpty() && coded == rows.size) {
+                Text("条码已记下。下次再拍这个码，会沿用品名和正面。")
+            } else if (rows.isNotEmpty() && coded == 0) {
+                Text("这几批还没有条码。下次入库先拍条码，就会对上。")
+            } else if (coded in 1 until rows.size) {
+                Text("有的批次还没有条码。下次入库先拍条码。")
+            }
             if (message.isNotBlank()) Text(message)
             if (rows.isEmpty()) Text("这个品名已经不在架上。")
             rows.forEach { batch ->
@@ -119,7 +127,7 @@ fun DatesScreen(
                             .size(72.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { onZoom(batch) },
-                        sample = 4,
+                        maxPx = 256,
                     )
                     Column(Modifier.weight(1f)) {
                         Column(Modifier.clickable { onOpen(batch) }) {

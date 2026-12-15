@@ -54,7 +54,7 @@ class StockIn(
 ) {
     fun prepare(input: StockInInput): PrepareResult {
         val code = ProductCodes.normalize(input.barcode)
-        val prior = if (code.isEmpty()) null else ProductCodes.latest(store.all(), code)
+        val prior = if (code.isEmpty()) null else store.latestByBarcode(code)
         val typed = NameText.normalize(input.productName)
         val name = when {
             prior != null && !input.acceptReadName -> NameText.normalize(prior.productName)
@@ -74,13 +74,7 @@ class StockIn(
             reject(input.requestId, reason)
             return PrepareResult.Rejected(reason)
         }
-        val byCode = store.all()
-            .filter {
-                it.status == ShelfStatus.ON_SHELF &&
-                    it.expiry == input.expiry &&
-                    ProductCodes.normalize(it.barcode) == code
-            }
-            .minByOrNull { it.stockedAt }
+        val byCode = store.findOnShelfByBarcode(code, input.expiry)
         val existing = byCode ?: store.findOnShelf(name, input.expiry)
         return PrepareResult.Ready(
             requestId = input.requestId,
