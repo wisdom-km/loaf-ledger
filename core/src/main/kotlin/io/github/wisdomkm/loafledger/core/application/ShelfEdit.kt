@@ -68,6 +68,20 @@ class ShelfEdit(
         return null
     }
 
+    fun clearRemoved(requestId: String): Int {
+        val count = store.clearRemoved()
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "removed_cleared",
+                requestId = requestId,
+                module = "shelf",
+                fields = mapOf("count" to count.toString()),
+            ),
+        )
+        return count
+    }
+
     fun restoreBatch(batchId: String, requestId: String): RejectReason? {
         val updated = store.restoreToShelf(batchId)
         if (updated == null) {

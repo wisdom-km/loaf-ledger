@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,7 @@ fun ConfirmScreen(
     val date = rememberPhotoPick({ onReplace("date", it) }, onDenied, onUnreadable)
     val code = rememberPhotoPick({ onReplace("barcode", it) }, onDenied, onUnreadable)
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("核对后再入库", style = MaterialTheme.typography.headlineMedium)

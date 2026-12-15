@@ -84,7 +84,20 @@ class ShelfTalk(private val graph: AppGraph) {
             else -> "好。"
         }
         val pool = if (turn.actions.isEmpty()) rows else graph.store.onShelf()
-        val cards = ShelfCards.pick(turn.show, spoken, pool, question = last, today = today, soonDays = soon).map { batch ->
+        val picked = when {
+            turn.actions.isNotEmpty() && turn.actions.all { it.op == "remove" } -> emptyList()
+            turn.actions.isNotEmpty() -> ShelfCards.pick(
+                turn.show,
+                spoken,
+                pool,
+                question = last,
+                today = today,
+                soonDays = soon,
+                allowFallback = false,
+            )
+            else -> ShelfCards.pick(turn.show, spoken, pool, question = last, today = today, soonDays = soon)
+        }
+        val cards = picked.map { batch ->
             TalkCard(
                 name = batch.productName,
                 expiry = batch.expiry.toString(),

@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,7 @@ fun BatchPhotosScreen(
     val code = rememberPhotoPick({ onReplace("barcode", it) }, onDenied, onUnreadable)
     val single = batch.namePhotoPath.isBlank()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(batch.productName, style = MaterialTheme.typography.headlineMedium)

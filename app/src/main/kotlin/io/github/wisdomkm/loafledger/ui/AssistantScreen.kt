@@ -1,6 +1,12 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,10 +26,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,10 +41,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.R
 import io.github.wisdomkm.loafledger.assistant.TalkCard
 
@@ -50,6 +60,8 @@ fun AssistantScreen(
     onToggleThought: (Int) -> Unit,
     onSettings: () -> Unit,
     onOpen: (String) -> Unit,
+    userBubble: String = "apricot",
+    replyBubble: String = "card",
 ) {
     var draft by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -64,8 +76,12 @@ fun AssistantScreen(
         draft = ""
         onAsk(text)
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("小期", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = onSettings) { Text("设置") }
         }
         LazyColumn(
@@ -75,7 +91,7 @@ fun AssistantScreen(
         ) {
             if (lines.isEmpty()) {
                 item {
-                    Text("可以说：16号晚上8点提醒我蛋糕要到期。也可以说卖掉，或改个数。入库还是要拍照。")
+                    Text("可以直接问小期：哪些货快过期了？也可以说：16号晚上8点提醒我，或把20号的拿掉。入库仍需拍照。")
                 }
             }
             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
@@ -83,17 +99,24 @@ fun AssistantScreen(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = if (line.mine) Arrangement.End else Arrangement.Start,
                 ) {
+                    val paint = if (line.mine) userBubblePaint(userBubble) else replyBubblePaint(replyBubble)
                     Surface(
                         modifier = if (line.mine) Modifier else Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = if (line.mine) {
-                            MaterialTheme.colorScheme.primaryContainer
+                        color = paint.fill,
+                        contentColor = paint.ink,
+                        border = if (line.mine) {
+                            null
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         },
                     ) {
                         if (line.mine) {
-                            Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Text(
+                                line.text,
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                color = paint.ink,
+                            )
                         } else {
                             Column {
                                 if (line.live && line.text.isBlank()) {
@@ -113,30 +136,45 @@ fun AssistantScreen(
                 }
             }
         }
-        OutlinedTextField(
-            draft,
-            { draft = it },
+        Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            placeholder = { Text("跟助手说") },
-            singleLine = true,
-            trailingIcon = if (draft.isNotBlank()) {
-                {
-                    FilledIconButton(
-                        onClick = { send() },
-                        enabled = !busy,
-                        modifier = Modifier.padding(end = 4.dp).size(36.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_send_up),
-                            contentDescription = "发送",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            ) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty()) {
+                        Text("跟小期说", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                     }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-            } else {
-                null
-            },
-        )
+            }
+            FilledIconButton(
+                onClick = { send() },
+                enabled = draft.isNotBlank() && !busy,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_send_up),
+                    contentDescription = "发送",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
     }
 }
 

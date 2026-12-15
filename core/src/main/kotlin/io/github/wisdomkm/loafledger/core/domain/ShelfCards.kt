@@ -6,6 +6,7 @@ import java.time.LocalDate
 object ShelfCards {
     private val isoDay = Regex("""(\d{4})-(\d{2})-(\d{2})""")
     private val monthDay = Regex("""(\d{1,2})月(\d{1,2})[日号]""")
+    private val bareDay = Regex("""(?<!月)(\d{1,2})[号日]""")
     private val numberedDay = Regex("""\d{1,2}[日号]""")
     private val daysLater = Regex("""\d+\s*天\s*后""")
 
@@ -16,10 +17,13 @@ object ShelfCards {
         question: String = "",
         today: LocalDate? = null,
         soonDays: Int = SoonWindow.DEFAULT,
+        allowFallback: Boolean = true,
     ): List<StoredBatch> {
         val onShelf = rows.filter { it.status == ShelfStatus.ON_SHELF }
         val listed = show.mapNotNull { id -> onShelf.firstOrNull { it.id == id } }.distinctBy { it.id }
+        if (listed.isEmpty() && !allowFallback) return emptyList()
         val chosen = if (listed.isNotEmpty()) listed else byName(say, onShelf)
+        if (!allowFallback) return chosen.sortedWith(compareBy({ it.expiry }, { it.productName }))
         val narrowed = narrow(chosen, listed.isEmpty(), say, question, today, soonDays)
         return narrowed.sortedWith(compareBy({ it.expiry }, { it.productName }))
     }
@@ -47,10 +51,7 @@ object ShelfCards {
         }
         if (fallback) {
             val dates = datesIn(say, day)
-            if (dates.isNotEmpty()) {
-                val matched = chosen.filter { it.expiry in dates }
-                if (matched.isNotEmpty()) chosen = matched
-            }
+            if (dates.isNotEmpty()) return chosen.filter { it.expiry in dates }
         }
         return chosen
     }
@@ -74,6 +75,9 @@ object ShelfCards {
         }
         monthDay.findAll(say).forEach { match ->
             dateOf(today.year, match.groupValues[1].toInt(), match.groupValues[2].toInt())?.let(found::add)
+        }
+        bareDay.findAll(say).forEach { match ->
+            dateOf(today.year, today.monthValue, match.groupValues[1].toInt())?.let(found::add)
         }
         if (say.contains("今天")) found.add(today)
         if (say.contains("明天")) found.add(today.plusDays(1))

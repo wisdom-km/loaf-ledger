@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alarm_notice_title">#1C1916</color>
+    <color name="alarm_notice_body">#4A433C</color>
+    <color name="alarm_stop_fill">#D44828</color>
+    <color name="alarm_snooze_fill">#1F1C1916</color>
+    <color name="alarm_snooze_stroke">#3D1C1916</color>
+    <color name="alarm_snooze_ink">#1C1916</color>
+</resources>

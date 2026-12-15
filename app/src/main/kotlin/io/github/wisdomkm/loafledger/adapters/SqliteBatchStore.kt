@@ -202,6 +202,19 @@ class SqliteBatchStore(context: Context) : BatchStore {
         if (changed == 0) null else findById(batchId)
     }
 
+    override fun clearRemoved(): Int = synchronized(helper) {
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            val deleted = db.delete("batch", "status = ?", arrayOf(ShelfStatus.REMOVED.name))
+            db.execSQL("DELETE FROM product WHERE id NOT IN (SELECT DISTINCT product_id FROM batch)")
+            db.setTransactionSuccessful()
+            deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     override fun recentRemoved(limit: Int): List<StoredBatch> = synchronized(helper) {
         SqliteRows.queryAll(helper.readableDatabase, 
             """

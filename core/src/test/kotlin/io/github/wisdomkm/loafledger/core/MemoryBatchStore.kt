@@ -143,6 +143,12 @@ class MemoryBatchStore : BatchStore {
             .take(limit)
     }
 
+    override fun clearRemoved(): Int {
+        val gone = batches.filterValues { it.status == ShelfStatus.REMOVED }.keys.toList()
+        gone.forEach { batches.remove(it) }
+        return gone.size
+    }
+
     override fun restoreToShelf(batchId: String): StoredBatch? {
         val current = batches[batchId] ?: return null
         if (current.status != ShelfStatus.REMOVED) return null

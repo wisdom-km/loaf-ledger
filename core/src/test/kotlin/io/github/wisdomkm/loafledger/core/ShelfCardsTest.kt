@@ -1,8 +1,11 @@
 package io.github.wisdomkm.loafledger.core
 
+import io.github.wisdomkm.loafledger.core.application.ShelfEdit
 import io.github.wisdomkm.loafledger.core.domain.ShelfCards
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
+import io.github.wisdomkm.loafledger.core.kernel.AppLogger
+import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
@@ -41,6 +44,42 @@ class ShelfCardsTest {
     fun aLaterDayInTheQuestionKeepsThoseBatches() {
         val picked = ShelfCards.pick(rows.map { it.id }, dueSay, rows, "12月20号以后有哪些", today, 3)
         assertEquals(listOf("pear16", "bread", "pear20", "pear25"), picked.map { it.id })
+    }
+
+    @Test
+    fun aNamedDayThatIsAlreadyGoneDoesNotShowAnotherDate() {
+        val left = listOf(batch("pear25", "徐园炖梨", "2026-12-25", 1))
+        val picked = ShelfCards.pick(
+            emptyList(),
+            "20号到期的徐园炖梨已下架",
+            left,
+            "把20号的徐园炖梨下架",
+            today,
+            3,
+        )
+        assertEquals(emptyList<String>(), picked.map { it.id })
+    }
+
+    @Test
+    fun aWriteWithAnEmptyShowReturnsNothingWhenFallbackIsOff() {
+        val picked = ShelfCards.pick(emptyList(), "已改好。", rows, "改一下个数", today, 3, allowFallback = false)
+        assertEquals(emptyList<String>(), picked.map { it.id })
+    }
+
+    @Test
+    fun clearRemovedDropsOnlyRemovedBatchesAndLogsTheCount() {
+        val store = MemoryBatchStore()
+        val events = mutableListOf<LogEvent>()
+        val edit = ShelfEdit(store, AppLogger { events += it })
+        store.insert(batch("on", "桃李面包", "2026-12-16", 2))
+        store.insert(batch("gone", "徐园炖梨", "2026-12-20", 1).copy(status = ShelfStatus.REMOVED))
+        assertEquals(1, edit.clearRemoved("req-clear"))
+        assertEquals(listOf("on"), store.all().map { it.id })
+        val logged = events.single()
+        assertEquals("removed_cleared", logged.event)
+        assertEquals("req-clear", logged.requestId)
+        assertEquals("shelf", logged.module)
+        assertEquals("1", logged.fields["count"])
     }
 
     private fun batch(id: String, name: String, expiry: String, quantity: Int): StoredBatch {

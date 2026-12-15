@@ -6,12 +6,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.wisdomkm.loafledger.core.domain.ChatPalette
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
 import io.github.wisdomkm.loafledger.core.domain.ThinkGear
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import kotlinx.coroutines.flow.first
+import java.util.UUID
 
 data class ArkSettings(
     val baseUrl: String = "",
@@ -29,6 +31,15 @@ data class ArkSettings(
             value = value.removeSuffix("/chat/completions").trimEnd('/')
         }
         return "$value/chat/completions"
+    }
+}
+
+data class ChatColors(
+    val userBubble: String = ChatPalette.cleanUser(null),
+    val replyBubble: String = ChatPalette.cleanReply(null),
+) {
+    fun cleaned(): ChatColors {
+        return ChatColors(ChatPalette.cleanUser(userBubble), ChatPalette.cleanReply(replyBubble))
     }
 }
 
@@ -188,6 +199,30 @@ class SettingsStore(
         val SOUNDS = booleanPreferencesKey("reminder_sounds_prepared")
         val SOON = intPreferencesKey("soon_days")
         val EXACT_ASKED = booleanPreferencesKey("exact_alarm_asked")
+        val CHAT_USER = stringPreferencesKey("chat_user_bubble")
+        val CHAT_REPLY = stringPreferencesKey("chat_reply_bubble")
+    }
+
+    suspend fun readChatColors(): ChatColors {
+        val prefs = context.settingsStore.data.first()
+        return ChatColors(prefs[CHAT_USER].orEmpty(), prefs[CHAT_REPLY].orEmpty()).cleaned()
+    }
+
+    suspend fun writeChatColors(colors: ChatColors) {
+        val saved = colors.cleaned()
+        context.settingsStore.edit { prefs ->
+            prefs[CHAT_USER] = saved.userBubble
+            prefs[CHAT_REPLY] = saved.replyBubble
+        }
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "chat_palette_saved",
+                requestId = UUID.randomUUID().toString(),
+                module = "settings",
+                fields = mapOf("user" to saved.userBubble, "reply" to saved.replyBubble),
+            ),
+        )
     }
 
     suspend fun exactAlarmAsked(): Boolean {
