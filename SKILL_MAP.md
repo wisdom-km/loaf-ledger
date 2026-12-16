@@ -1,5 +1,7 @@
 # Skill map
 
+说明在 [docs/skills.md](docs/skills.md)。技术路线在 [docs/vibe-coding.md](docs/vibe-coding.md)。
+
 | Skill | 状态 | 证据 | 下一步 |
 | --- | --- | --- | --- |
 | architecture-from-idea | 用过 | 档位写在 ADR 0001。规格是一台手机、按批次入库 | 文档已落到仓库 |

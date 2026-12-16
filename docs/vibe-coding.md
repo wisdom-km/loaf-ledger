@@ -1,14 +1,14 @@
 # 留期的 Vibe Coding
 
-This note is the development record for 留期 (loaf-ledger). One shop, one phone. Business rules live in `core` and do not know Android. SQLite, photos, alarms, and the Volcengine client live in adapters. Compose lives in `ui`. `composition` is the only place that wires them together. `SKILL_MAP.md` records five skills that were actually used. A change is one slice: read the agent docs, stay inside that split, then run `:core:test`. The debug APK is a GitHub Release asset named `loaf-ledger.apk`. It is not committed. The rest of this file is Chinese.
+This note is the Vibe Coding technical route for 留期 (loaf-ledger). One shop, one phone. Business rules live in `core` and do not know Android. SQLite, photos, alarms, and the Volcengine client live in adapters. Compose lives in `ui`. `composition` is the only place that wires them together. The five skills that were actually used are in `docs/skills.md`. A change is one slice: read the agent docs, stay inside that split, then run `:core:test`. The debug APK is a GitHub Release asset named `loaf-ledger.apk`. It is not committed. The rest of this file is Chinese.
 
-首页只提这一份文件。产品怎么用，看 [`README.md`](../README.md) 和 [`README.en.md`](../README.en.md)。给改代码的人，顺序仍是 `AGENTS.md`、`RULES.md`、`ARCHITECTURE.md`、`PRD.md`。冲突时以那四份为准，不以这篇回顾为准。
+首页的超链接指到这里，技能全文在 [Skills](skills.md)。产品怎么用，看 [`README.md`](../README.md) 和 [`README.en.md`](../README.en.md)。给改代码的人，顺序仍是 `AGENTS.md`、`RULES.md`、`ARCHITECTURE.md`、`PRD.md`。冲突时以那四份为准，不以这篇回顾为准。
 
 ## 开发过程
 
 2026-12-14 选定档位是「长期小项目」，写在 `docs/adr/0001-long-term-small.md`。规格从一开始就是一台手机、按批次入库。真实进货数据会进 SQLite，所以不把项目当成用完即扔的原型，也不把文档留成一张草图。范围保持小：没有账号、云同步、收银、多店。
 
-文档先落到仓库，再按切片改代码。决定记在 `docs/adr/`。产品句子在 `PRD.md`，依赖方向和日志表在 `ARCHITECTURE.md`，禁止清单在 `RULES.md`。代理开工先读 `AGENTS.md`。每一版改了什么写在 `CHANGELOG.md`。机器上用过哪些技能、证据在哪，写在 `SKILL_MAP.md`。
+文档先落到仓库，再按切片改代码。决定记在 `docs/adr/`。产品句子在 `PRD.md`，依赖方向和日志表在 `ARCHITECTURE.md`，禁止清单在 `RULES.md`。代理开工先读 `AGENTS.md`。每一版改了什么写在 `CHANGELOG.md`。用过的技能写在 [Skills](skills.md)，证据表在 `SKILL_MAP.md`。
 
 版本按小步往前走。0.2.38 在 2026-12-15 做过覆盖安装，旧账本还在，在架搜索、分类和卡片有过简单手测。0.2.39 到 0.2.43 先留在本地，后来跟 0.2.44 一起进了 GitHub。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。0.2.45 给小期加上排版、卡片折叠和本机历史对话。同一天店主拍下了在架、分类抽屉、小期改名、月历和测试闹钟，图在两份首页里。那几张图没有打开卡片折叠，也没有打开历史抽屉。
 
@@ -22,17 +22,7 @@ This note is the development record for 留期 (loaf-ledger). One shop, one phon
 
 ## 用过的技能
 
-只记 `SKILL_MAP.md` 里写着「用过」的五行。机器上还装了别的技能，这篇不把它们算进留期。
-
-| 技能 | 在这个仓库里做了什么 |
-| --- | --- |
-| architecture-from-idea | 架构还没定时先选档位。结果是 ADR 0001：长期小项目，一台手机，按批次入库 |
-| agent-constraint-docs | 把已经定下的架构写成代理会读的四份文档：`AGENTS.md`、`PRD.md`、`ARCHITECTURE.md`、`RULES.md` |
-| architecture-guardrails | 依赖方向和 400 行上限交给 `ArchitectureTest`。`main` 由规则集 29479407 要求先开 PR，并且状态检查 `core` 要通过。密钥扫描和推送保护开着 |
-| vibe-coding-loop | 每一版是一个切片。先写清目标、约束和怎样算做完，再在分层里面改，然后跑命令。0.2.45 的证据是 2026-12-16 `:core:test --rerun-tasks` 退出码 0（27 组，109 项）和 `:app:assembleDebug` 退出码 0 |
-| debug-with-logs | 原因还不知道时，先按 `request_id` 看日志。2026-12-15 改名失败是因为代码去写 `batch.name`，品名实际在 `product` 表。成功看 `name_renamed`，失败看 `name_rename_failed` 的异常类名 |
-
-顺序是：先定架构，再写约束文档，再把门禁接上，然后每一刀走 vibe-coding-loop。日志对不上时才进 debug-with-logs。
+全文在 [Skills](skills.md)。证据表在 `SKILL_MAP.md`。顺序是：先定架构，再写约束文档，再把门禁接上，然后每一刀走 vibe-coding-loop。日志对不上时才进 debug-with-logs。
 
 ## 项目架构
 

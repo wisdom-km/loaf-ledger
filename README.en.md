@@ -8,6 +8,8 @@ The owner keeps on-shelf goods on one phone. Stock-in starts with a barcode phot
 
 The license is MIT. The repository is public. The install package contains no key.
 
+The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk). The skills used on this project are in [Skills](docs/skills.md). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md).
+
 ## Install
 
 The debug package is on [Releases](https://github.com/wisdom-km/loaf-ledger/releases), file name `loaf-ledger.apk`. The current release is 0.2.45 (versionCode 47). On a phone that already has the app, install over it. Do not uninstall. Uninstalling clears the ledger on that phone. The package is not in Git. It is only attached to a Release.
@@ -112,4 +114,4 @@ The pay-as-you-go address `https://ark.cn-beijing.volces.com/api/v3` and the pla
 
 People changing the code start at `AGENTS.md`. The product is `PRD.md`, the structure is `ARCHITECTURE.md`, and the collaboration bans are `RULES.md`.
 
-The development record, the skills that were actually used, the layers, and the Vibe Coding technical route are in [`docs/vibe-coding.md`](docs/vibe-coding.md). This page only points there. The body of that note is Chinese, with a short English abstract at the top.
+The skills are in [Skills](docs/skills.md). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Both notes are in Chinese, with a short English abstract at the top.
