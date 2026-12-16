@@ -8,7 +8,22 @@ A local Android ledger for one shop. The launcher name is 留期. Version 0.2.45
 
 许可证是 MIT。仓库公开。安装包里没有密钥。
 
-代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+
+```mermaid
+flowchart TD
+  owner[店主]
+  app[留期 一台手机]
+  owner --> app
+  app --> shelf[在架]
+  app --> cal[日历]
+  app --> qi[小期]
+  shelf --> book[这台手机的账]
+  cal --> book
+  qi --> book
+```
+
+上图是店主能走进去的三个入口。入库、闹钟和分层的图在使用手册和技术路线里。图用 Mermaid 写在 Markdown 中，GitHub 打开页面就会画出来。
 
 ## 安装
 
@@ -114,4 +129,4 @@ $env:JAVA_HOME = "D:\Andiord\jbr"
 
 给改代码的人：先读 `AGENTS.md`。产品在 `PRD.md`，结构在 `ARCHITECTURE.md`，协作禁令在 `RULES.md`。
 
-用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的分层和技术路线在 [技术路线](docs/vibe-coding.md)。
+怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的分层和技术路线在 [技术路线](docs/vibe-coding.md)。
