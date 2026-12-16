@@ -1,0 +1,309 @@
+package io.github.wisdomkm.loafledger.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.wisdomkm.loafledger.assistant.TalkCard
+import io.github.wisdomkm.loafledger.core.domain.ChatSession
+import io.github.wisdomkm.loafledger.core.domain.ReplyBlock
+import io.github.wisdomkm.loafledger.core.domain.ReplyFormat
+import io.github.wisdomkm.loafledger.core.domain.ReplySpan
+import java.time.Instant
+import java.time.ZoneId
+
+@Composable
+fun FormattedReplyBody(text: String, ink: Color) {
+    val blocks = ReplyFormat.parse(text)
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        blocks.forEachIndexed { index, block ->
+            when (block) {
+                ReplyBlock.Spacer -> Spacer(Modifier.height(8.dp))
+                is ReplyBlock.Heading -> Text(
+                    annotated(block.spans, ink),
+                    color = ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.padding(top = headingTop(blocks, index), bottom = 4.dp),
+                )
+                is ReplyBlock.Bullet -> Row(
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Text(
+                        "•",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        annotated(block.spans, ink),
+                        modifier = Modifier.weight(1f),
+                        color = ink,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                }
+                is ReplyBlock.Paragraph -> Text(
+                    annotated(block.spans, ink),
+                    color = ink,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CollapsibleGoodsCards(cards: List<TalkCard>, onOpen: (String) -> Unit) {
+    if (cards.isEmpty()) return
+    var open by remember(cards) { mutableStateOf(false) }
+    val shown = if (cards.size <= 4 || open) cards else cards.take(4)
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        )
+        shown.forEach { card -> GoodsCard(card) { onOpen(card.name) } }
+        if (cards.size > 4) {
+            val label = if (open) "收起 ▴" else "展开其余 ${cards.size - 4} 批 ▾"
+            val shape = RoundedCornerShape(12.dp)
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 4.dp, bottom = 10.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), shape)
+                    .clickable { open = !open }
+                    .padding(vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatHistorySheet(
+    sessions: List<ChatSession>,
+    activeId: String?,
+    onNew: () -> Unit,
+    onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var pending by remember { mutableStateOf<String?>(null) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        scrimColor = Color.Black.copy(alpha = 0.32f),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
+    ) {
+        val sheetMax = (LocalConfiguration.current.screenHeightDp - 48).dp
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = sheetMax)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "历史对话",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                val shape = RoundedCornerShape(12.dp)
+                Text(
+                    "+ 新对话",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable(onClick = onNew)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            if (sessions.isEmpty()) {
+                Text(
+                    "还没有历史对话",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            sessions.forEach { session ->
+                HistoryRow(session, session.id == activeId, onSelect) { pending = session.id }
+            }
+        }
+    }
+    if (pending != null) {
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("删除这条对话记录？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = pending
+                        pending = null
+                        if (id != null) onDelete(id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } },
+        )
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    session: ChatSession,
+    selected: Boolean,
+    onSelect: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) scheme.primaryContainer else scheme.background)
+            .border(
+                if (selected) 1.5.dp else 1.dp,
+                if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.5f),
+                shape,
+            )
+            .clickable { onSelect(session.id) }
+            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                session.title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${chatWhen(session.updatedAtMillis)} · 共 ${session.messages.size} 条",
+                fontSize = 12.sp,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(onClick = onDelete) {
+            Text("删除", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun GoodsCard(card: TalkCard, onOpen: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PhotoThumb(
+            card.photo,
+            card.name,
+            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+            maxPx = 256,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(card.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${card.expiry}  ·  ${card.quantity} 个", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+private fun headingTop(blocks: List<ReplyBlock>, index: Int): androidx.compose.ui.unit.Dp {
+    if (index == 0 || blocks[index - 1] is ReplyBlock.Spacer) return 0.dp
+    return 8.dp
+}
+
+private fun annotated(spans: List<ReplySpan>, ink: Color) = buildAnnotatedString {
+    spans.forEach { span ->
+        if (span.bold) {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = ink)) { append(span.text) }
+        } else {
+            append(span.text)
+        }
+    }
+}
+
+private fun chatWhen(millis: Long): String {
+    val zone = ZoneId.systemDefault()
+    val time = Instant.ofEpochMilli(millis).atZone(zone)
+    val today = Instant.now().atZone(zone).toLocalDate()
+    val clock = "%02d:%02d".format(time.hour, time.minute)
+    return when (time.toLocalDate()) {
+        today -> "今天 $clock"
+        today.minusDays(1) -> "昨天 $clock"
+        else -> "${time.monthValue}月${time.dayOfMonth}日"
+    }
+}

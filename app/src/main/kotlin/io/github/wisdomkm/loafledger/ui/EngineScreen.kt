@@ -235,7 +235,7 @@ fun EngineScreen(
                 }
             }
             Text(
-                "留期 0.2.44",
+                "留期 0.2.45",
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 fontSize = 12.sp,

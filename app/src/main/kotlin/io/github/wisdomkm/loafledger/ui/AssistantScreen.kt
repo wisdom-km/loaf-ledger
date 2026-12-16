@@ -2,15 +2,12 @@ package io.github.wisdomkm.loafledger.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,35 +38,63 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.R
-import io.github.wisdomkm.loafledger.assistant.TalkCard
+import io.github.wisdomkm.loafledger.core.domain.ChatSession
+import kotlinx.coroutines.delay
+
+private val prompts = listOf(
+    "今天哪些要下架？",
+    "帮我查查有几个商品要到期了",
+    "统计一下商品总库存",
+)
 
 @Composable
 fun AssistantScreen(
     lines: List<ChatLine>,
+    sessions: List<ChatSession>,
+    activeSessionId: String?,
     busy: Boolean,
     onAsk: (String) -> Unit,
     onToggleThought: (Int) -> Unit,
+    onNewSession: () -> Unit,
+    onOpenSession: (String) -> Unit,
+    onDeleteSession: (String) -> Unit,
     onSettings: () -> Unit,
     onOpen: (String) -> Unit,
     userBubble: String = "apricot",
     replyBubble: String = "card",
 ) {
     var draft by remember { mutableStateOf("") }
+    var showHistory by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val tail = lines.lastOrNull()
-    LaunchedEffect(lines.size, tail?.text?.length, tail?.thought?.length, busy, imeOpen) {
-        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    val headId = lines.firstOrNull()?.id
+    var seenSize by remember { mutableIntStateOf(0) }
+    var seenHead by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(lines.size, headId, tail?.text?.length, tail?.thought?.length, imeOpen) {
+        if (lines.isEmpty()) {
+            seenSize = 0
+            seenHead = null
+            return@LaunchedEffect
+        }
+        val grew = lines.size > seenSize
+        val swapped = headId != seenHead
+        val nearBottom = !listState.canScrollForward
+        seenSize = lines.size
+        seenHead = headId
+        if (grew || swapped || nearBottom) listState.scrollToItem(lines.lastIndex)
     }
     fun send() {
         val text = draft.trim()
@@ -76,13 +102,40 @@ fun AssistantScreen(
         draft = ""
         onAsk(text)
     }
+    if (showHistory) {
+        ChatHistorySheet(
+            sessions = sessions,
+            activeId = activeSessionId,
+            onNew = {
+                showHistory = false
+                onNewSession()
+            },
+            onSelect = {
+                showHistory = false
+                onOpenSession(it)
+            },
+            onDelete = onDeleteSession,
+            onDismiss = { showHistory = false },
+        )
+    }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("小期", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onSettings) { Text("设置") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BarChip(
+                    "历史",
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                ) { showHistory = true }
+                BarChip("新对话", MaterialTheme.colorScheme.primaryContainer, null, onNewSession)
+                TextButton(onClick = onSettings) { Text("设置") }
+            }
         }
         LazyColumn(
             Modifier.weight(1f).padding(horizontal = 16.dp),
@@ -90,9 +143,7 @@ fun AssistantScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (lines.isEmpty()) {
-                item {
-                    Text("可以直接问小期：哪些货快过期了？也可以说：16号晚上8点提醒我，或把20号的拿掉。入库仍需拍照。")
-                }
+                item { WelcomeCard(enabled = !busy, onAsk = onAsk) }
             }
             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                 Row(
@@ -124,12 +175,8 @@ fun AssistantScreen(
                                 } else if (line.thought.isNotBlank()) {
                                     ThoughtFold(line.thought, "已思考", line.thoughtOpen) { onToggleThought(index) }
                                 }
-                                if (line.text.isNotBlank()) ReplyBody(line.text)
-                                if (!line.live && line.cards.isNotEmpty()) {
-                                    line.cards.forEach { card ->
-                                        GoodsCard(card) { onOpen(card.name) }
-                                    }
-                                }
+                                if (line.text.isNotBlank()) FormattedReplyBody(line.text, paint.ink)
+                                if (!line.live) CollapsibleGoodsCards(line.cards, onOpen)
                             }
                         }
                     }
@@ -179,8 +226,63 @@ fun AssistantScreen(
 }
 
 @Composable
+private fun BarChip(text: String, fill: Color, border: Color?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.primary,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .clip(shape)
+            .background(fill)
+            .then(
+                if (border == null) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, border, shape)
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun WelcomeCard(enabled: Boolean, onAsk: (String) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("有什么可以帮店里？", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "查临期、改个数、设提醒、下架都可以直接说。入库仍需拍照。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                prompts.forEach { prompt ->
+                    val shape = RoundedCornerShape(12.dp)
+                    Text(
+                        prompt,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(shape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), shape)
+                            .clickable(enabled = enabled) { onAsk(prompt) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ThinkingCaption(text: String, open: Boolean, onToggle: () -> Unit) {
-    var elapsed by androidx.compose.runtime.remember { mutableIntStateOf(0) }
+    var elapsed by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(1000)
@@ -215,55 +317,6 @@ private fun ThoughtFold(text: String, caption: String, open: Boolean, onToggle: 
             ) {
                 Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-@Composable
-private fun GoodsCard(card: TalkCard, onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-    ) {
-        PhotoThumb(
-            card.photo,
-            card.name,
-            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
-            maxPx = 256,
-        )
-        Column(Modifier.weight(1f)) {
-            Text(card.name, style = MaterialTheme.typography.titleMedium)
-            Text("${card.expiry}  ·  ${card.quantity} 个", style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun ReplyBody(text: String) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-        text.lines().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                return@forEach
-            }
-            val item = line.startsWith("·") || line.startsWith("•") || line.startsWith("-")
-            val shown = if (item) {
-                "· " + line.trimStart('·', '•', '-', ' ')
-            } else {
-                line
-            }
-            val heading = !item && line.length <= 8
-            Text(
-                shown,
-                style = if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(bottom = if (item) 2.dp else 0.dp),
-            )
         }
     }
 }

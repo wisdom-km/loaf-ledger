@@ -3,6 +3,7 @@ package io.github.wisdomkm.loafledger.composition
 import android.content.Context
 import io.github.wisdomkm.loafledger.adapters.AndroidLog
 import io.github.wisdomkm.loafledger.adapters.ArkLabelReader
+import io.github.wisdomkm.loafledger.adapters.ChatStore
 import io.github.wisdomkm.loafledger.adapters.LedgerFiles
 import io.github.wisdomkm.loafledger.adapters.PhoneLogs
 import io.github.wisdomkm.loafledger.adapters.PhotoFiles
@@ -30,6 +31,7 @@ class AppGraph(context: Context) {
     val ledger = LedgerFiles(context.filesDir, context.getDatabasePath("loaf-ledger.db"), store, logger)
     val photos = PhotoFiles(context.filesDir)
     val settings = SettingsStore(context, logger)
+    val chats = ChatStore(context.filesDir, logger)
     val stockIn = StockIn(
         store = store,
         newId = { UUID.randomUUID().toString() },
