@@ -8,7 +8,7 @@ A local Android ledger for one shop. The launcher name is 留期. Version 0.2.45
 
 许可证是 MIT。仓库公开。安装包里没有密钥。
 
-代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
 
 ```mermaid
 flowchart TD
@@ -129,4 +129,4 @@ $env:JAVA_HOME = "D:\Andiord\jbr"
 
 给改代码的人：先读 `AGENTS.md`。产品在 `PRD.md`，结构在 `ARCHITECTURE.md`，协作禁令在 `RULES.md`。
 
-怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的分层和技术路线在 [技术路线](docs/vibe-coding.md)。
+怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的分层和技术路线在 [技术路线](docs/vibe-coding.md)。

@@ -39,7 +39,7 @@ flowchart TD
 
 ## 用过的技能
 
-全文在 [Skills](skills.md)。证据表在 `SKILL_MAP.md`。顺序是：先定架构，再写约束文档，再把门禁接上，然后每一刀走 vibe-coding-loop。日志对不上时才进 debug-with-logs。
+全文在 [Skills](skills.md)。五份都在总库 [agent-skills](https://github.com/wisdom-km/agent-skills)。证据表在 `SKILL_MAP.md`。顺序是：先定架构，再写约束文档，再把门禁接上，然后每一刀走 vibe-coding-loop。日志对不上时才进 debug-with-logs。
 
 ## 项目架构
 
