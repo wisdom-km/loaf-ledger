@@ -8,7 +8,22 @@ The owner keeps on-shelf goods on one phone. Stock-in starts with a barcode phot
 
 The license is MIT. The repository is public. The install package contains no key.
 
-The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk). The skills used on this project are in [Skills](docs/skills.md). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md).
+The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk). How to use the app is in the [manual](docs/manual.md). The skills used on this project are in [Skills](docs/skills.md). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md).
+
+```mermaid
+flowchart TD
+  owner[Owner]
+  app[留期 on one phone]
+  owner --> app
+  app --> shelf[Shelf]
+  app --> cal[Calendar]
+  app --> qi[小期]
+  shelf --> book[Ledger on this phone]
+  cal --> book
+  qi --> book
+```
+
+The picture above is the three places the owner can go. Stock-in, alarms, and the layer diagram are in the manual and the technical route. Both of those notes are in Chinese. GitHub draws the diagram from the Mermaid block in the Markdown.
 
 ## Install
 
@@ -114,4 +129,4 @@ The pay-as-you-go address `https://ark.cn-beijing.volces.com/api/v3` and the pla
 
 People changing the code start at `AGENTS.md`. The product is `PRD.md`, the structure is `ARCHITECTURE.md`, and the collaboration bans are `RULES.md`.
 
-The skills are in [Skills](docs/skills.md). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Both notes are in Chinese, with a short English abstract at the top.
+How to use the app is in the [manual](docs/manual.md). The skills are in [Skills](docs/skills.md). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Those notes are in Chinese, with a short English abstract at the top.

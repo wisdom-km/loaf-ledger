@@ -2,9 +2,26 @@
 
 This note is the Vibe Coding technical route for 留期 (loaf-ledger). One shop, one phone. Business rules live in `core` and do not know Android. SQLite, photos, alarms, and the Volcengine client live in adapters. Compose lives in `ui`. `composition` is the only place that wires them together. The five skills that were actually used are in `docs/skills.md`. A change is one slice: read the agent docs, stay inside that split, then run `:core:test`. The debug APK is a GitHub Release asset named `loaf-ledger.apk`. It is not committed. The rest of this file is Chinese.
 
-首页的超链接指到这里，技能全文在 [Skills](skills.md)。产品怎么用，看 [`README.md`](../README.md) 和 [`README.en.md`](../README.en.md)。给改代码的人，顺序仍是 `AGENTS.md`、`RULES.md`、`ARCHITECTURE.md`、`PRD.md`。冲突时以那四份为准，不以这篇回顾为准。
+首页的超链接指到这里，技能全文在 [Skills](skills.md)，店主怎么操作在 [使用手册](manual.md)。产品句子仍看 [`README.md`](../README.md) 和 [`README.en.md`](../README.en.md)。给改代码的人，顺序仍是 `AGENTS.md`、`RULES.md`、`ARCHITECTURE.md`、`PRD.md`。冲突时以那四份为准，不以这篇回顾为准。
+
+图用 Mermaid 写在 Markdown 里。GitHub 从 2022 年起会在仓库页面里把这种代码块画成白底圆角的流程图，连线上可以写字。不另存一张图片，改句子时图一起改。
 
 ## 开发过程
+
+```mermaid
+flowchart TD
+  idea[一台手机按批次入库]
+  idea --> adr[ADR 0001 长期小项目]
+  adr --> docs[AGENTS PRD ARCHITECTURE RULES]
+  docs --> gate[ArchitectureTest 和 main 规则集]
+  gate --> slice[一版只做一刀]
+  slice --> test[core 测试]
+  test --> pack[要装包时再打调试包]
+  pack --> pr[单独分支开 PR]
+  pr --> ci[两路 core 都通过]
+  ci --> merge[合并到 main]
+  merge --> rel[Release 挂上 loaf-ledger.apk]
+```
 
 2026-12-14 选定档位是「长期小项目」，写在 `docs/adr/0001-long-term-small.md`。规格从一开始就是一台手机、按批次入库。真实进货数据会进 SQLite，所以不把项目当成用完即扔的原型，也不把文档留成一张草图。范围保持小：没有账号、云同步、收银、多店。
 
@@ -25,6 +42,52 @@ This note is the Vibe Coding technical route for 留期 (loaf-ledger). One shop,
 全文在 [Skills](skills.md)。证据表在 `SKILL_MAP.md`。顺序是：先定架构，再写约束文档，再把门禁接上，然后每一刀走 vibe-coding-loop。日志对不上时才进 debug-with-logs。
 
 ## 项目架构
+
+```mermaid
+flowchart TD
+  owner[店主]
+  ui[界面]
+  owner --> ui
+  ui --> core[core 用例]
+  core --> port[端口]
+  wire[composition 装配]
+  wire --> ui
+  wire --> ada[适配器]
+  ada --> port
+  ada --> sql[SQLite 版本 5]
+  ada --> photos[files/photos]
+  ada --> chats[sessions.json]
+  ada --> ark[火山方舟]
+  ada --> bell[闹铃和日志]
+```
+
+从店主往下是使用和调用。适配器指向端口，表示它实现端口。`core` 不引用 Android、OkHttp 和界面。`composition` 是唯一把这些具体东西装到一起的地方。
+
+小期听到一句话之后，只有「几天内算快要过期」会在进模型之前被截住。其余的话交给模型。程序再执行其中的改动。问句不再按关键词分成改货、查全部或切一片。
+
+```mermaid
+flowchart TD
+  owner[店主]
+  talk[小期]
+  owner --> talk
+  talk --> soon{这句话是在改几天内算快要过期}
+  soon -->|天数在 1 到 30| saved[写入设置]
+  soon -->|天数不在这个范围| bad[告诉店主改用 1 到 30]
+  soon -->|不是这句| ready{设置里的火山引擎填了吗}
+  ready -->|没有| fill[请先去设置填写]
+  ready -->|填了| model[交给模型]
+  saved --> seen[店主看见的话]
+  fill --> seen
+  bad --> seen
+  model --> back{模型把话送回来了吗}
+  back -->|没有| again[可以说再一遍]
+  back -->|送回来了| apply[程序执行其中的改动]
+  apply --> seen
+  apply --> changed{这句改了货或改了天数}
+  changed -->|改了| arm[重新排闹钟并刷新在架]
+  changed -->|只是提问| hold[不重排闹钟]
+  seen --> layout[加粗列表分组和商品卡片]
+```
 
 用的是功能核心和命令外壳。核心只处理店主确认过的日期、品名、条码、个数和提醒计划。界面、数据库、网络和文件是外壳。核心不引用 Android、OkHttp 和界面，所以 `:core:test` 不需要手机。
 
