@@ -8,6 +8,8 @@ A local Android ledger for one shop. The launcher name is 留期. Version 0.2.45
 
 许可证是 MIT。仓库公开。安装包里没有密钥。
 
+代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+
 ## 安装
 
 调试包挂在 [Releases](https://github.com/wisdom-km/loaf-ledger/releases)，文件名 `loaf-ledger.apk`。当前发布是 0.2.45（versionCode 47）。在已经装过的手机上覆盖安装。不要卸载，卸载会清掉这台手机上的账。安装包不进 Git，只挂在 Release 上。
@@ -112,4 +114,4 @@ $env:JAVA_HOME = "D:\Andiord\jbr"
 
 给改代码的人：先读 `AGENTS.md`。产品在 `PRD.md`，结构在 `ARCHITECTURE.md`，协作禁令在 `RULES.md`。
 
-开发过程、用过的技能、分层，以及这条 Vibe Coding 的技术路线，写在 [`docs/vibe-coding.md`](docs/vibe-coding.md)。首页只留这一句。
+用过的技能在 [Skills](docs/skills.md)。Vibe Coding 的分层和技术路线在 [技术路线](docs/vibe-coding.md)。
