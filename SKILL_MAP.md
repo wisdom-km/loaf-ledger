@@ -1,6 +1,6 @@
 # Skill map
 
-说明在 [docs/skills.md](docs/skills.md)。技术路线在 [docs/vibe-coding.md](docs/vibe-coding.md)。
+说明在 [docs/skills.md](docs/skills.md)。这五行都在总库 [agent-skills](https://github.com/wisdom-km/agent-skills)。技术路线在 [docs/vibe-coding.md](docs/vibe-coding.md)。
 
 | Skill | 状态 | 证据 | 下一步 |
 | --- | --- | --- | --- |
