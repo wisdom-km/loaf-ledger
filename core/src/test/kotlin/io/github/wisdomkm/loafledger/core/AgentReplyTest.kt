@@ -66,6 +66,12 @@ class AgentReplyTest {
     }
 
     @Test
+    fun plainKeepsBoldMarkers() {
+        assertEquals("**在架共 15 种、38 个**", AgentReply.plain("**在架共 15 种、38 个**"))
+        assertEquals("- **桃李酵母面包** · 6 个", AgentReply.plain("- **桃李酵母面包** · 6 个"))
+    }
+
+    @Test
     fun showAndBatchIdAcceptBareNumbers() {
         val bare = AgentReply.parse(
             """{"say":"两批","show":[1, 2],"actions":[{"op":"rename","batch_id":1,"to":"面包"}]}""",

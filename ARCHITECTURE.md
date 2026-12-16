@@ -9,7 +9,7 @@
 
 ## 部署
 
-一个 Android 进程。没有服务器。数据在这台手机的 SQLite 和 `files/photos`。
+一个 Android 进程。没有服务器。数据在这台手机的 SQLite、`files/photos` 和 `files/chats/sessions.json`。
 
 ## 依赖规则
 
@@ -82,7 +82,7 @@ app/src/main/kotlin/.../composition         AppGraph
 
 SQLite 文件名 `loaf-ledger.db`。表 `product` 和 `batch` 的语句在 `SqliteSchema`。版本保持 5，不升到 6，这样覆盖装回旧包时不会出现从 6 降到 5 的崩溃。升级只加列，不删行：2 加 `name_photo_path`，3 加 `reminder_at` 和 `reminder_sent`，4 加 `reminder_sound` 和 `reminder_vibrate`，5 加 `barcode` 和 `barcode_photo_path`。高于 5 又没有迁移脚本时会抛错，不会删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引：`idx_batch_product_id`、`idx_batch_status_expiry`、`idx_batch_barcode`、`idx_batch_reminder`。合并改名在同一个事务里改完，再执行 `DELETE FROM product WHERE id NOT IN (SELECT DISTINCT product_id FROM batch)`。不在别的地方删商品行。手机上从 1 升到 5 的真实库，以及覆盖回退旧包，都还没有单独验过。
 
-照片在 `files/photos`。入库落盘 1600px 主图后，同名再写一张长边不超过 256px 的 `files/thumbs/<uuid>.jpg`。列表优先读小图，没有小图就读主图。不删除历史原图。正面拍完后品名在后台认，界面先去拍日期，两路都回来再进核对页。设置在 DataStore `ark_settings`。`android:allowBackup` 是 false，避免系统备份把密钥带走。整点提醒先用放宽两秒的字符串查出候选，再由 `ReminderWindow.partition` 用 `Instant` 分成已到和下一响。
+照片在 `files/photos`。入库落盘 1600px 主图后，同名再写一张长边不超过 256px 的 `files/thumbs/<uuid>.jpg`。列表优先读小图，没有小图就读主图。不删除历史原图。正面拍完后品名在后台认，界面先去拍日期，两路都回来再进核对页。设置在 DataStore `ark_settings`。小期对话在 `files/chats/sessions.json`，不进 `loaf-ledger.db`，不进备份 zip，也不删 `files/photos/`。写入先落到 `sessions.json.tmp`，再换上正式文件。读失败时把原文件留到旁边，避免用空列表覆盖。读写失败记 `chat_store_failed`。`android:allowBackup` 是 false，避免系统备份把密钥带走。整点提醒先用放宽两秒的字符串查出候选，再由 `ReminderWindow.partition` 用 `Instant` 分成已到和下一响。
 
 ## 日志
 
@@ -135,6 +135,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | agent_retry | WARN | 助手请求 HTTP 400，或还没拿到状态码就断开后，先去掉思考强度，仍不行再关掉深度思考。只记 `drop`、异常类名和耗时 |
 | agent_failed | ERROR | 助手这一问没回来。只记 HTTP 码、异常类名和耗时 |
 | agent_done | INFO | 助手回合结束。只记动作条数、`thought` 是 true 还是 false，以及耗时。不记思维链、原话和品名 |
+| chat_store_failed | ERROR | 读写 `files/chats/sessions.json` 失败。只记 `cause`（异常类名），不记聊天正文、品名和密钥 |
 | ledger_backup_exported | INFO | 自动快照或导出分享。`kind` 是 auto 或 share。分享再记 `on_shelf` 和 `total`。不记品名、条码和密钥 |
 | ledger_backup_restored | INFO | 店主确认后换上备份。只记 `on_shelf` 和 `total` |
 | ledger_backup_failed | ERROR | 备份读不出或换上失败。只记 `cause`（unreadable 或异常类名） |
@@ -143,7 +144,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 日志去哪：Logcat 标签 `LoafLedger` 仍在调用线程写。文件写到 `files/logs/loaf-ledger-YYYY-MM-DD.log`，由单线程队列异步落盘。只留今天和昨天（`LogRetention`，`keepDays = 2`）。启动或跨日写第一条时，删掉更早的日期文件，并删掉旧版留下的 `loaf-ledger.log` 和 `loaf-ledger.log.1`。单日超过 512KB 时截断，留下尾部最近 256KB 的完整行。谁看：开发和店主导出的那份文件。导出把昨天和今天按时间接成一份。保留多久：2 天。
 
-这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。回答写了具体日期但架上没有那一天时返回空列表，不再退回其他日期的同品名。只含下架动作的回合不挂卡片。其他写操作只展示 show 里仍在架上的批次。0.2.40 的界面用暖白圆角卡、1dp 暖灰描边和统一字号，色板在 `Theme.kt`。0.2.41 底栏是暖驼 Dock，店主看到的助手改叫小期。对话气泡颜色存在 DataStore `ark_settings`，不进数据库。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。
+这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。回答写了具体日期但架上没有那一天时返回空列表，不再退回其他日期的同品名。只含下架动作的回合不挂卡片。其他写操作只展示 show 里仍在架上的批次。0.2.40 的界面用暖白圆角卡、1dp 暖灰描边和统一字号，色板在 `Theme.kt`。0.2.41 底栏是暖驼 Dock，店主看到的助手改叫小期。对话气泡颜色存在 DataStore `ark_settings`，不进数据库。会话和问答在 `ChatFlow`，落盘在 `ChatStore`。只是提问不再重排闹钟，改过货才 `armNext`。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。
 
 到期闹钟在 `AlarmRingService`（前台服务，类型 mediaPlayback）。渠道 `due-ring-v2` 的声音和震动留空，循环播放由服务里的 `MediaPlayer`（`USAGE_ALARM`）和 `Vibrator`（`AlarmRing.VIBRATE_PULSE`）负责。锁屏页是 `AlarmActivity`，页面底色跟主题走，只通过 Intent 让服务停止或稍后响。应用在前台且正在响时，`MainActivity` 拉起闹钟页，并在顶上留一条可点的横幅。60 秒无人操作会停；非测试且还能稍后时，只排下一波，这一波走 `setAlarmClock`，并记 `reminder_scheduled`（含 `wave`）。真正排上才记 `alarm_snoozed`。错过提醒用通知 id 2，测试超时不发这一条。正在响的前台通知 id 是 3。服务拉不起来时改发高优先级通知，渠道 id 以 `due-ring-fallback-` 开头，这一条带系统铃声和全屏 Intent。测试闹钟不读写账本，令牌只领一次，避免 5 秒测试拉起两次。设置页 `AlarmCheckCard` 可以 5 秒后试响，并按 `AlarmGuide` 列出小米或 OPPO 的权限步骤。多日后台锁屏响铃压测和厂商页面仍待专项核实。
 

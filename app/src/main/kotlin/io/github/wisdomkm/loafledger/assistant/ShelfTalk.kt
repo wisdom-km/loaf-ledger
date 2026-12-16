@@ -21,6 +21,7 @@ data class TalkReply(
     val text: String,
     val thought: String = "",
     val cards: List<TalkCard> = emptyList(),
+    val actionsApplied: Int = 0,
 )
 
 class ShelfTalk(private val graph: AppGraph) {
@@ -36,7 +37,10 @@ class ShelfTalk(private val graph: AppGraph) {
         if (requested != null) {
             if (requested !in 1..SoonWindow.MAX) return TalkReply("天数用 1 到 ${SoonWindow.MAX}。")
             graph.settings.writeSoonDays(requested)
-            return TalkReply("好。以后 $requested 天内算快要过期，再往后算未过期。")
+            return TalkReply(
+                "好。以后 $requested 天内算快要过期，再往后算未过期。",
+                actionsApplied = 1,
+            )
         }
         val settings = graph.settings.read()
         if (!settings.ready) return TalkReply("先到右上角的设置里填写火山引擎。")
@@ -105,6 +109,6 @@ class ShelfTalk(private val graph: AppGraph) {
                 photo = batch.namePhotoPath.ifBlank { batch.photoPath },
             )
         }
-        return TalkReply(text, reply.reasoning, cards)
+        return TalkReply(text, reply.reasoning, cards, turn.actions.size)
     }
 }

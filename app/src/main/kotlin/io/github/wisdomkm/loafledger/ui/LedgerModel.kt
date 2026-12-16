@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.wisdomkm.loafledger.adapters.ChatColors
-import io.github.wisdomkm.loafledger.assistant.ShelfTalk
 import io.github.wisdomkm.loafledger.composition.AppGraph
 import io.github.wisdomkm.loafledger.core.domain.PullVisit
 import io.github.wisdomkm.loafledger.core.domain.ReminderPlan
@@ -14,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,14 +28,11 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     val message: StateFlow<String> = _message
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
-    private val talk = ShelfTalk(graph)
     private var openedName: String? = null
     private var focusName: String? = null
     private var backedOnce = false
     private var zoomBack: Screen? = null
     private var remindBack: Screen? = null
-    private val _chat = MutableStateFlow<List<ChatLine>>(emptyList())
-    val chat: StateFlow<List<ChatLine>> = _chat
     private val _palette = MutableStateFlow(ChatColors())
     val palette: StateFlow<ChatColors> = _palette
     private val _capture = MutableStateFlow<CaptureStep?>(null)
@@ -88,6 +83,17 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         setOpened = { openedName = it },
         setFocus = { focusName = it },
     )
+    private val chatFlow = ChatFlow(
+        graph = graph,
+        scope = viewModelScope,
+        busy = _busy,
+        focusName = { focusName },
+        armNext = { reminders.armNext() },
+        refresh = ::refresh,
+    )
+    val chat get() = chatFlow.chat
+    val sessions get() = chatFlow.sessions
+    val activeSessionId get() = chatFlow.activeSessionId
 
     init {
         viewModelScope.launch {
@@ -183,35 +189,15 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         _screen.value = Screen.Main(next)
     }
 
-    fun toggleThought(index: Int) {
-        _chat.update { lines ->
-            val line = lines.getOrNull(index) ?: return@update lines
-            if (line.mine) return@update lines
-            lines.toMutableList().also { copy -> copy[index] = line.copy(thoughtOpen = !line.thoughtOpen) }
-        }
-    }
+    fun toggleThought(index: Int) = chatFlow.toggleThought(index)
 
-    fun ask(text: String) {
-        val line = text.trim()
-        if (line.isEmpty() || _busy.value) return
-        val asked = _chat.value + ChatLine(mine = true, text = line)
-        _chat.value = asked + ChatLine(mine = false, text = "", live = true, thoughtOpen = true)
-        viewModelScope.launch {
-            _busy.value = true
-            try {
-                val reply = withContext(Dispatchers.IO) {
-                    talk.turn(asked.map { it.mine to it.text }, focusName) { thought, say ->
-                        paintChat(_chat, thought, say, live = true)
-                    }
-                }
-                paintChat(_chat, reply.thought, reply.text, live = false, cards = reply.cards)
-                reminders.armNext()
-                refresh()
-            } finally {
-                _busy.value = false
-            }
-        }
-    }
+    fun ask(text: String) = chatFlow.ask(text)
+
+    fun newSession() = chatFlow.newSession()
+
+    fun openSession(id: String) = chatFlow.openSession(id)
+
+    fun deleteSession(id: String) = chatFlow.deleteSession(id)
 
     fun openDates(productName: String) {
         backedOnce = false

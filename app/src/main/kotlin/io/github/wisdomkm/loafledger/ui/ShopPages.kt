@@ -191,13 +191,20 @@ fun MainPlace(model: LedgerModel, place: Place) {
         }
         Place.Mine -> {
             val chat by model.chat.collectAsState()
+            val sessions by model.sessions.collectAsState()
+            val activeSessionId by model.activeSessionId.collectAsState()
             val busy by model.busy.collectAsState()
             val palette by model.palette.collectAsState()
             AssistantScreen(
                 lines = chat,
+                sessions = sessions,
+                activeSessionId = activeSessionId,
                 busy = busy,
                 onAsk = model::ask,
                 onToggleThought = model::toggleThought,
+                onNewSession = model::newSession,
+                onOpenSession = model::openSession,
+                onDeleteSession = model::deleteSession,
                 onSettings = model::openEngine,
                 onOpen = model::openDates,
                 userBubble = palette.userBubble,

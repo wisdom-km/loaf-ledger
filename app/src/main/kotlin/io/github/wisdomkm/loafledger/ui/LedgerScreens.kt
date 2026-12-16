@@ -63,6 +63,7 @@ data class ChatLine(
     val thoughtOpen: Boolean = false,
     val cards: List<TalkCard> = emptyList(),
     val id: Long = chatIds.incrementAndGet(),
+    val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
 internal fun paintChat(
