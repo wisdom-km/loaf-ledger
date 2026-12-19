@@ -39,6 +39,7 @@ class CaptureFlow(
     private var heldFront: Held? = null
     private var matchedName: String? = null
     private var matchedFront: String? = null
+    private var heldConfirm: Screen.Confirm? = null
 
     val active: Boolean get() = capture.value != null
 
@@ -51,8 +52,18 @@ class CaptureFlow(
         heldFront = null
         matchedName = null
         matchedFront = null
+        heldConfirm = null
         capture.value = null
         busy.value = false
+    }
+
+    fun openReview() {
+        val ready = heldConfirm ?: return
+        if (busy.value) return
+        screen.value = ready
+        heldConfirm = null
+        capture.value = null
+        requestId = null
     }
 
     fun begin() {
@@ -67,28 +78,41 @@ class CaptureFlow(
         )
     }
 
-    fun onShot(kind: CaptureKind, cachePath: String) {
+    fun onShot(kind: CaptureKind, cachePath: String) = accept(kind, listOf(cachePath))
+
+    fun onAlbum(paths: List<String>) {
+        val kind = capture.value?.kind ?: return
+        accept(kind, paths)
+    }
+
+    private fun accept(kind: CaptureKind, paths: List<String>) {
         val current = capture.value ?: return
-        if (current.kind != kind || busy.value) return
+        if (paths.isEmpty() || current.ready || current.kind != kind || busy.value) return
         val gen = generation
         val id = requestId ?: UUID.randomUUID().toString().also { requestId = it }
         busy.value = true
         scope.launch {
             try {
-                val kept = try {
-                    withContext(Dispatchers.IO) { graph.photos.keep(cachePath) }
-                } catch (_: Exception) {
-                    null
-                }
-                if (gen != generation) return@launch
-                if (kept == null) {
-                    message.value = "照片没有保存，请重拍"
-                    return@launch
-                }
-                when (kind) {
-                    CaptureKind.Barcode -> afterBarcode(kept, id, gen)
-                    CaptureKind.Front -> afterFront(kept, id, gen)
-                    CaptureKind.Date -> afterDate(kept, id, gen)
+                var left = paths
+                while (left.isNotEmpty() && gen == generation) {
+                    val step = capture.value ?: break
+                    if (step.ready) break
+                    val kept = try {
+                        withContext(Dispatchers.IO) { graph.photos.keep(left.first()) }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (gen != generation) return@launch
+                    if (kept == null) {
+                        message.value = "照片没有保存，请重拍"
+                        return@launch
+                    }
+                    when (step.kind) {
+                        CaptureKind.Barcode -> afterBarcode(kept, id, gen)
+                        CaptureKind.Front -> afterFront(kept, id, gen)
+                        CaptureKind.Date -> afterDate(kept, id, gen)
+                    }
+                    left = left.drop(1)
                 }
             } finally {
                 if (gen == generation) busy.value = false
@@ -322,7 +346,7 @@ class CaptureFlow(
             ownerFault(read.note),
             summary,
         ).filter { it.isNotBlank() }.distinct().joinToString("")
-        screen.value = Screen.Confirm(
+        heldConfirm = Screen.Confirm(
             namePhotoPath = front?.path ?: matchedFront.orEmpty(),
             datePhotoPath = path,
             name = chosen,
@@ -335,12 +359,11 @@ class CaptureFlow(
             barcodePhotoPath = barcode?.path.orEmpty(),
         )
         nameJob = null
-        capture.value = null
         heldBarcode = null
         heldFront = null
         matchedName = null
         matchedFront = null
-        requestId = null
+        capture.value = CaptureStep(CaptureKind.Date, "可以核对了", "三张都齐了。", ready = true)
     }
 
     private fun ownerFault(raw: String): String {

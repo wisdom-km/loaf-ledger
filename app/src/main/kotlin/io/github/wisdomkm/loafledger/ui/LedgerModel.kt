@@ -82,6 +82,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         openedName = { openedName },
         setOpened = { openedName = it },
         setFocus = { focusName = it },
+        reloadReasons = desk::reloadReasons,
     )
     private val chatFlow = ChatFlow(
         graph = graph,
@@ -109,6 +110,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
                 Triple(rows, graph.settings.readSoonDays(), graph.store.recentRemoved())
             }
             shelfLoaded(loaded.first, loaded.second, loaded.third)
+            desk.loadChrome()
             _palette.value = withContext(Dispatchers.IO) { graph.settings.readChatColors() }
             if (ReminderPlan.opens(PullVisit.START)) reminders.show(loaded.first, fromClock = false)
         }
@@ -170,6 +172,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
                 Triple(graph.store.onShelf(), graph.settings.readSoonDays(), graph.store.recentRemoved())
             }
             shelfLoaded(loaded.first, loaded.second, loaded.third)
+            desk.reloadReasons()
         }
     }
 
@@ -305,6 +308,10 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
 
     fun onShot(kind: CaptureKind, cachePath: String) = shots.onShot(kind, cachePath)
 
+    fun onAlbum(paths: List<String>) = shots.onAlbum(paths)
+
+    fun openReview() = shots.openReview()
+
     fun edit(
         name: String? = null,
         expiryText: String? = null,
@@ -320,7 +327,9 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
 
     fun minusOne(batchId: String, quantity: Int) = writes.minus(batchId, quantity)
 
-    fun pull(batchId: String) = writes.pull(batchId)
+    fun pull(batchId: String) = writes.pull(batchId, null)
+
+    fun pullAs(batchId: String, cause: String) = writes.pull(batchId, cause)
 
     fun clearRemoved() = writes.clearRemoved()
 

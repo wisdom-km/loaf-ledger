@@ -8,6 +8,7 @@ import io.github.wisdomkm.loafledger.core.domain.SoonWindow
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 data class TalkCard(
@@ -50,7 +51,7 @@ class ShelfTalk(private val graph: AppGraph) {
         val requestId = UUID.randomUUID().toString()
         val started = System.nanoTime()
         val reply = graph.reader.complete(
-            ShelfPrompt.text(history, focus, rows, today, soon, codes),
+            ShelfPrompt.text(history, focus, rows, today, soon, codes, LocalTime.now()),
             requestId,
         ) { reasoning, content ->
             onPiece(reasoning, AgentReply.saySoFar(content))
@@ -80,8 +81,12 @@ class ShelfTalk(private val graph: AppGraph) {
             ),
         )
         val spoken = AgentReply.plain(turn.say)
-        val notes = (applied.failures + applied.notes).joinToString("\n")
+        val writeOps = setOf("set_quantity", "rename", "remove")
+        val pureWrite = turn.actions.isNotEmpty() && applied.failures.isEmpty() &&
+            turn.actions.all { it.op in writeOps }
+        val notes = (applied.failures + applied.notes).distinct().joinToString("\n")
         val text = when {
+            pureWrite -> applied.notes.distinct().joinToString("\n").ifBlank { "好。" }
             notes.isNotEmpty() && spoken.isNotBlank() -> "$notes\n\n$spoken"
             notes.isNotEmpty() -> notes
             spoken.isNotBlank() -> spoken
@@ -89,6 +94,7 @@ class ShelfTalk(private val graph: AppGraph) {
         }
         val pool = if (turn.actions.isEmpty()) rows else graph.store.onShelf()
         val picked = when {
+            pureWrite -> emptyList()
             turn.actions.isNotEmpty() && turn.actions.all { it.op == "remove" } -> emptyList()
             turn.actions.isNotEmpty() -> ShelfCards.pick(
                 turn.show,

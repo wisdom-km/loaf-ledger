@@ -75,8 +75,9 @@ class ChatFlow(
                         if (_activeSessionId.value == sessionId) paintChat(_chat, thought, say, live = true)
                     }
                 }
+                val seconds = ((System.currentTimeMillis() - pending.createdAtMillis) / 1000L).toInt().coerceAtLeast(0)
                 val stored = if (_activeSessionId.value == sessionId) {
-                    paintChat(_chat, reply.thought, reply.text, live = false, cards = reply.cards)
+                    paintChat(_chat, reply.thought, reply.text, live = false, cards = reply.cards, seconds = seconds)
                     _chat.value
                 } else {
                     asked + ChatLine(
@@ -84,7 +85,8 @@ class ChatFlow(
                         text = reply.text,
                         thought = reply.thought,
                         cards = reply.cards,
-                        createdAtMillis = now,
+                        createdAtMillis = pending.createdAtMillis,
+                        thoughtSeconds = seconds,
                     )
                 }
                 writeSession(sessionId, stored, System.currentTimeMillis())
@@ -172,6 +174,7 @@ private fun ChatLine.toSaved(): SavedMessage {
         thought = thought,
         cards = cards.map { SavedCard(it.name, it.expiry, it.quantity, it.photo) },
         createdAtMillis = createdAtMillis,
+        thoughtSeconds = thoughtSeconds,
     )
 }
 
@@ -182,5 +185,6 @@ private fun SavedMessage.toLine(): ChatLine {
         thought = thought,
         cards = cards.map { TalkCard(it.name, it.expiry, it.quantity, it.photo) },
         createdAtMillis = createdAtMillis,
+        thoughtSeconds = thoughtSeconds,
     )
 }

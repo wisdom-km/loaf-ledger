@@ -1,24 +1,37 @@
 package io.github.wisdomkm.loafledger.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.OpenBatch
 
 @Composable
@@ -43,77 +56,238 @@ fun ConfirmScreen(
     onUnreadable: () -> Unit,
     busy: Boolean = false,
     onZoom: (String) -> Unit = {},
+    showBack: Boolean = true,
+    onBack: () -> Unit = {},
 ) {
     val front = rememberPhotoPick({ onReplace("front", it) }, onDenied, onUnreadable)
     val date = rememberPhotoPick({ onReplace("date", it) }, onDenied, onUnreadable)
     val code = rememberPhotoPick({ onReplace("barcode", it) }, onDenied, onUnreadable)
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("核对后再入库", style = MaterialTheme.typography.headlineMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("商品名")
-                PhotoThumb(
-                    namePhotoPath,
-                    "商品名",
-                    Modifier.fillMaxWidth().height(140.dp).clickable { onZoom("商品名") },
-                    maxPx = 720,
+    val count = quantity.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    Column(Modifier.fillMaxSize().background(LoafInk.Paper).imePadding()) {
+        LedgerTopBar(
+            title = "核对入库",
+            onBack = if (showBack) onBack else null,
+            trailing = {
+                Text(
+                    "3/3 确认",
+                    color = LoafInk.ApricotInk,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(LoafInk.Apricot)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-                TextButton(onClick = front.camera) { Text("重拍") }
-                TextButton(onClick = front.album) { Text("相册换") }
+            },
+        )
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ConfirmNoteBar(note)
+            GroupedSectionCard(title = "包装照片") {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ShotColumn("条码", barcodePhotoPath, "条码", code, onZoom)
+                    ShotColumn("正面", namePhotoPath, "商品名", front, onZoom)
+                    ShotColumn("日期", datePhotoPath, "日期", date, onZoom, accent = true)
+                }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("日期")
-                PhotoThumb(
-                    datePhotoPath,
-                    "日期",
-                    Modifier.fillMaxWidth().height(140.dp).clickable { onZoom("日期") },
-                    maxPx = 720,
+            GroupedSectionCard(title = "商品与批次信息") {
+                PlainField("品名", name, onName)
+                Hairline()
+                PlainField(
+                    "到期日",
+                    expiryText,
+                    onExpiry,
+                    hint = "也可以写成 2026-12-17",
+                    placeholder = "20261217",
+                    tabular = true,
+                    keyboard = KeyboardType.Number,
                 )
-                TextButton(onClick = date.camera) { Text("重拍") }
-                TextButton(onClick = date.album) { Text("相册换") }
+                Hairline()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("这一批数量", modifier = Modifier.weight(1f), color = LoafInk.Ink, fontSize = 15.sp)
+                    QuantityStepper(
+                        quantity = count,
+                        onMinus = { onQuantity((count - 1).coerceAtLeast(1).toString()) },
+                        onAdd = { onQuantity((count + 1).toString()) },
+                        form = true,
+                        onType = { onQuantity(it.toString()) },
+                    )
+                }
+                Hairline()
+                PlainField("条码", barcode, onBarcode, tabular = true, keyboard = KeyboardType.Number)
             }
-        }
-        if (barcodePhotoPath.isNotBlank()) {
-            Text("条码")
-            PhotoThumb(
-                barcodePhotoPath,
-                "条码",
-                Modifier.fillMaxWidth().height(120.dp).clickable { onZoom("条码") },
-                maxPx = 720,
+            if (merge != null) {
+                MergeAsk(merge, busy, onMerge, note)
+            }
+            Text(
+                "条码会记下。下次再拍这个码，沿用品名和正面。",
+                color = LoafInk.InkMuted,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = code.camera) { Text("重拍条码") }
-            TextButton(onClick = code.album) { Text("相册换条码") }
-        }
-        Text("条码会记下。下次再拍这个码，沿用品名和正面。")
-        if (note.isNotBlank()) Text(note)
-        OutlinedTextField(name, onName, Modifier.fillMaxWidth(), label = { Text("品名") }, singleLine = true)
-        OutlinedTextField(barcode, onBarcode, Modifier.fillMaxWidth(), label = { Text("条码") }, singleLine = true)
-        OutlinedTextField(
-            expiryText,
-            onExpiry,
-            Modifier.fillMaxWidth(),
-            label = { Text("到期日") },
-            placeholder = { Text("20261217") },
-            supportingText = { Text("也可以写成 2026-12-17") },
-            singleLine = true,
-        )
-        OutlinedTextField(quantity, onQuantity, Modifier.fillMaxWidth(), label = { Text("这一批有几个") }, singleLine = true)
-        if (merge == null) {
-            Button(onClick = onSave, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(if (busy) "正在保存…" else "入库")
-            }
-        } else {
-            Button(onClick = { onMerge(true) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(if (busy) "正在保存…" else "加上去")
-            }
-            Button(onClick = { onMerge(false) }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(if (busy) "正在保存…" else "另开一批")
-            }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            PrimaryButton("确认入库", onClick = onSave, enabled = !busy)
         }
     }
+}
+
+@Composable
+private fun RowScope.ShotColumn(
+    label: String,
+    path: String,
+    zoom: String,
+    pick: PhotoPick,
+    onZoom: (String) -> Unit,
+    accent: Boolean = false,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val ink = if (accent) LoafInk.PullToday else LoafInk.InkMuted
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        PhotoThumb(
+            path,
+            label,
+            Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .border(if (accent) 1.5.dp else 1.dp, if (accent) LoafInk.PullToday else LoafInk.Hairline, shape)
+                .clip(shape)
+                .clickable { onZoom(zoom) },
+            maxPx = 720,
+        )
+        Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            "重拍",
+            color = LoafInk.CrustPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.clickable(onClick = pick.camera).padding(vertical = 4.dp),
+        )
+        Text(
+            "相册",
+            color = LoafInk.CrustPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = pick.album).padding(bottom = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlainField(
+    label: String,
+    value: String,
+    onValue: (String) -> Unit,
+    hint: String = "",
+    placeholder: String = "",
+    tabular: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text,
+) {
+    val style = TextStyle(color = LoafInk.Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium).let {
+        if (tabular) it.tabular() else it
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(label, color = LoafInk.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        BasicTextField(
+            value = value,
+            onValueChange = onValue,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            singleLine = true,
+            textStyle = style,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            cursorBrush = SolidColor(LoafInk.CrustPrimary),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, color = LoafInk.InkMuted, style = style)
+                    }
+                    inner()
+                }
+            },
+        )
+        if (hint.isNotBlank()) {
+            Text(hint, color = LoafInk.InkMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun ConfirmNoteBar(note: String) {
+    if (note.isBlank()) return
+    if (noteLooksWrong(note)) {
+        Text(note, color = LoafInk.Ink, fontSize = 13.sp, lineHeight = 18.sp)
+        return
+    }
+    Text(
+        note,
+        color = LoafInk.Ready,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(LoafInk.ReadyWash)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun MergeAsk(merge: OpenBatch, busy: Boolean, onMerge: (Boolean) -> Unit, note: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!note.contains("加上去")) {
+            Text(
+                "这批已经有 ${merge.quantity} 个。加上去，还是另开一批？",
+                color = LoafInk.Ink,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MergeChoice("加上去", filled = true, enabled = !busy, onClick = { onMerge(true) }, modifier = Modifier.weight(1f))
+            MergeChoice("另开一批", filled = false, enabled = !busy, onClick = { onMerge(false) }, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MergeChoice(text: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = when {
+            !enabled -> LoafInk.InkMuted
+            filled -> LoafInk.ApricotInk
+            else -> LoafInk.Ink
+        },
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (filled && enabled) LoafInk.Apricot else LoafInk.Card)
+            .border(1.dp, LoafInk.Hairline, RoundedCornerShape(999.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun Hairline() {
+    HorizontalDivider(thickness = 0.5.dp, color = LoafInk.Hairline)
+}
+
+private fun noteLooksWrong(note: String): Boolean {
+    val marks = listOf("没", "不", "失败", "错误", "请", "至少", "都要", "无法", "另开", "加上去", "可以写")
+    return marks.any { note.contains(it) }
 }

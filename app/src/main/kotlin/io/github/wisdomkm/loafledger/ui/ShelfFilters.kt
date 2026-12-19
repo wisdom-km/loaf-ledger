@@ -85,22 +85,21 @@ fun ShelfSearchRow(
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
     val color = MaterialTheme.colorScheme.onSurface
     BasicTextField(
         value = query,
         onValueChange = onQuery,
         modifier = modifier
-            .height(40.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(LoafInk.Card)
+            .border(1.dp, LoafInk.Hairline, RoundedCornerShape(999.dp))
             .padding(horizontal = 12.dp),
         singleLine = true,
         textStyle = TextStyle(color = color, fontSize = 14.sp),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { inner ->
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text("搜品名或条码", color = color.copy(alpha = 0.45f), fontSize = 14.sp)
@@ -173,23 +172,14 @@ fun ShelfCategorySheet(
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        scrimColor = Color.Black.copy(alpha = 0.32f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        val sheetMax = (LocalConfiguration.current.screenHeightDp - 48).dp
+    LedgerSheet(onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = sheetMax)
+                .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -204,11 +194,34 @@ fun ShelfCategorySheet(
                     TextButton(onClick = onReset) { Text("重置") }
                 }
             }
-            ChoiceGrid(categories, kind, onKind)
+            CategoryGrid(categories, kind, onKind, onReset)
             if (brands.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Text("按品牌", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ChoiceGrid(brands, brand, onBrand)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryGrid(
+    chips: List<ShelfChip>,
+    selected: String,
+    onPick: (String) -> Unit,
+    onReset: () -> Unit,
+) {
+    val cells = listOf(ShelfChip("全部", -1, 0)) + chips
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cells.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { chip ->
+                    val picked = if (chip.key == "全部") selected.isEmpty() else selected == chip.key
+                    ChoiceCell(chip, picked, Modifier.weight(1f)) {
+                        if (chip.key == "全部") onReset() else onPick(if (selected == chip.key) "" else chip.key)
+                    }
+                }
+                repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -235,9 +248,14 @@ private fun ChoiceCell(chip: ShelfChip, selected: Boolean, modifier: Modifier, o
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     val dim = !selected && chip.sku == 0
+    val mark = when {
+        chip.key == "全部" -> ""
+        selected -> "✓"
+        else -> "${chip.sku}种"
+    }
     Row(
         modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .alpha(if (dim) 0.45f else 1f)
             .clip(shape)
             .background(if (selected) scheme.primaryContainer else scheme.background)
@@ -260,7 +278,7 @@ private fun ChoiceCell(chip: ShelfChip, selected: Boolean, modifier: Modifier, o
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            if (selected) "✓" else "${chip.sku}种",
+            mark,
             color = if (selected) scheme.primary else scheme.onSurfaceVariant,
             fontSize = if (selected) 15.sp else 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
@@ -270,14 +288,10 @@ private fun ChoiceCell(chip: ShelfChip, selected: Boolean, modifier: Modifier, o
 
 @Composable
 private fun MiniChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val background = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val background = if (selected) LoafInk.Apricot else LoafInk.Card
     Text(
         text,
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        color = if (selected) LoafInk.ApricotInk else LoafInk.Ink,
         fontSize = 13.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         maxLines = 1,

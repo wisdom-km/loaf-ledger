@@ -1,6 +1,9 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +14,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ConfirmPage(model: LedgerModel, current: Screen.Confirm, modifier: Modifier) {
+    val showBack by model.desk.showBack.collectAsState()
     Box(modifier) {
         ConfirmScreen(
             namePhotoPath = current.namePhotoPath,
@@ -33,6 +37,8 @@ fun ConfirmPage(model: LedgerModel, current: Screen.Confirm, modifier: Modifier)
             onReplace = model::replaceConfirmPhoto,
             onDenied = { model.show("没有相机权限，无法拍照") },
             onUnreadable = { model.show("这张照片读不出来") },
+            showBack = showBack,
+            onBack = { model.goBack() },
         )
     }
 }
@@ -41,6 +47,8 @@ fun ConfirmPage(model: LedgerModel, current: Screen.Confirm, modifier: Modifier)
 fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
     val batches by model.batches.collectAsState()
     val message by model.message.collectAsState()
+    val soonDays by model.soonDays.collectAsState()
+    val showBack by model.desk.showBack.collectAsState()
     Box(modifier) {
         DatesScreen(
             name = name,
@@ -52,7 +60,13 @@ fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
             onEdit = model::openEdit,
             onAddDate = { model.openAddDate(name) },
             onRename = model::renameOpened,
-            onPull = { model.pull(it.id) },
+            onPullAll = model::pullAs,
+            onPullOne = model::minusOne,
+            onAdd = { model.addOne(it.id, it.quantity) },
+            onMinus = { model.minusOne(it.id, it.quantity) },
+            soonDays = soonDays,
+            showBack = showBack,
+            onBack = { model.goBack() },
         )
     }
 }
@@ -61,10 +75,11 @@ fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
 fun RevisePage(model: LedgerModel, current: Screen.Revise, modifier: Modifier) {
     val batches by model.batches.collectAsState()
     val busy by model.busy.collectAsState()
+    val showBack by model.desk.showBack.collectAsState()
     val batch = batches.firstOrNull { it.id == current.batchId }
     Box(modifier) {
         if (batch == null) {
-            Text("这批已经不在架上。", Modifier.padding(20.dp))
+            GoneBatch(showBack) { model.goBack() }
         } else {
             ReviseScreen(
                 batch = batch,
@@ -79,6 +94,8 @@ fun RevisePage(model: LedgerModel, current: Screen.Revise, modifier: Modifier) {
                 onReplace = { slot, path -> model.replacePhoto(batch.id, slot, path) },
                 onDenied = { model.show("没有相机权限，无法拍照") },
                 onUnreadable = { model.show("这张照片读不出来") },
+                showBack = showBack,
+                onBack = { model.goBack() },
             )
         }
     }
@@ -87,10 +104,11 @@ fun RevisePage(model: LedgerModel, current: Screen.Revise, modifier: Modifier) {
 @Composable
 fun PhotosPage(model: LedgerModel, batchId: String, modifier: Modifier) {
     val batches by model.batches.collectAsState()
+    val showBack by model.desk.showBack.collectAsState()
     val batch = batches.firstOrNull { it.id == batchId }
     Box(modifier) {
         if (batch == null) {
-            Text("这批已经不在架上。", Modifier.padding(20.dp))
+            GoneBatch(showBack) { model.goBack() }
         } else {
             BatchPhotosScreen(
                 batch,
@@ -99,6 +117,8 @@ fun PhotosPage(model: LedgerModel, batchId: String, modifier: Modifier) {
                 onReplace = { slot, path -> model.replacePhoto(batch.id, slot, path) },
                 onDenied = { model.show("没有相机权限，无法拍照") },
                 onUnreadable = { model.show("这张照片读不出来") },
+                showBack = showBack,
+                onBack = { model.goBack() },
             )
         }
     }
@@ -108,10 +128,11 @@ fun PhotosPage(model: LedgerModel, batchId: String, modifier: Modifier) {
 fun RemindPage(model: LedgerModel, batchId: String, modifier: Modifier) {
     val batches by model.batches.collectAsState()
     val message by model.message.collectAsState()
+    val showBack by model.desk.showBack.collectAsState()
     val batch = batches.firstOrNull { it.id == batchId }
     Box(modifier) {
         if (batch == null) {
-            Text("这批已经不在架上。", Modifier.padding(20.dp))
+            GoneBatch(showBack) { model.goBack() }
         } else {
             RemindScreen(
                 batch = batch,
@@ -121,8 +142,18 @@ fun RemindPage(model: LedgerModel, batchId: String, modifier: Modifier) {
                     model.saveReminder(batch.id, date, hour, minute, sound, vibrate)
                 },
                 onClear = { model.clearReminder(batch.id) },
+                showBack = showBack,
+                onBack = { model.goBack() },
             )
         }
+    }
+}
+
+@Composable
+private fun GoneBatch(showBack: Boolean, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(LoafInk.Paper)) {
+        LedgerTopBar("留期", onBack = if (showBack) onBack else null)
+        Text("这批已经不在架上。", Modifier.padding(20.dp), color = LoafInk.Ink)
     }
 }
 
@@ -143,6 +174,11 @@ fun EnginePage(model: LedgerModel, modifier: Modifier) {
             exportBackup = model.desk::exportBackup,
             restoreBackup = model.desk::restoreBackup,
             snapshots = model.desk::snapshots,
+            loadClock = model.desk::loadClock,
+            onSaveClock = model.desk::saveClock,
+            showBack = model.desk.showBack.collectAsState().value,
+            onShowBack = model.desk::saveShowBack,
+            onBack = { model.goBack() },
         )
     }
 }
@@ -157,6 +193,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
             val busy by model.busy.collectAsState()
             val capture by model.capture.collectAsState()
             val removed by model.removed.collectAsState()
+            val reasons by model.desk.pullReasons.collectAsState()
             ShelfScreen(
                 batches = batches,
                 soonDays = soonDays,
@@ -169,24 +206,32 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 onZoom = model::openZoom,
                 onAdd = { model.addOne(it.id, it.quantity) },
                 onMinus = { model.minusOne(it.id, it.quantity) },
-                onPull = { model.pull(it.id) },
+                onPullAll = model::pullAs,
+                onPullOne = model::minusOne,
                 onRemind = model::openRemind,
                 removed = removed,
+                reasons = reasons,
                 onClearRemoved = model::clearRemoved,
                 onRestore = model::restoreRemoved,
                 capture = capture,
                 onBegin = model::beginCapture,
                 onShot = model::onShot,
+                onAlbum = model::onAlbum,
+                onReview = model::openReview,
+                onCancelCapture = { model.goBack() },
             )
         }
         Place.Calendar -> {
             val batches by model.batches.collectAsState()
+            val soonDays by model.soonDays.collectAsState()
             CalendarScreen(
                 batches,
                 onOpen = { model.openDates(it.productName) },
                 onZoom = model::openZoom,
                 onRemind = model::openRemind,
-                onPull = { model.pull(it.id) },
+                onPullAll = model::pullAs,
+                onPullOne = model::minusOne,
+                soonDays = soonDays,
             )
         }
         Place.Mine -> {

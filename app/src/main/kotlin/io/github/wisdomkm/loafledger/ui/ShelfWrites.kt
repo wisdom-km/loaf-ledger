@@ -5,6 +5,7 @@ import io.github.wisdomkm.loafledger.core.application.RenameOutcome
 import io.github.wisdomkm.loafledger.core.application.ReviseOutcome
 import io.github.wisdomkm.loafledger.core.domain.DateText
 import io.github.wisdomkm.loafledger.core.domain.NameText
+import io.github.wisdomkm.loafledger.core.domain.PullCauses
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -33,6 +34,7 @@ class ShelfWrites(
     private val openedName: () -> String?,
     private val setOpened: (String?) -> Unit,
     private val setFocus: (String?) -> Unit,
+    private val reloadReasons: () -> Unit,
 ) {
     fun renameOpened(draft: String) {
         val from = (screen.value as? Screen.Dates)?.productName ?: return
@@ -183,6 +185,7 @@ class ShelfWrites(
             } else if (quantity <= 1) {
                 flash("已卖完并下架")
                 rememberPull(batchId)
+                noteCause(batchId, "sold")
             } else {
                 message.value = ""
             }
@@ -191,13 +194,14 @@ class ShelfWrites(
         }
     }
 
-    fun pull(batchId: String) {
+    fun pull(batchId: String, cause: String?) {
         scope.launch {
             val id = UUID.randomUUID().toString()
             val reason = withContext(Dispatchers.IO) { graph.shelf.markRemoved(batchId, id) }
             if (reason == null) {
                 flash("已下架")
                 rememberPull(batchId)
+                noteCause(batchId, cause)
             } else {
                 message.value = reasonText(reason)
             }
@@ -209,8 +213,12 @@ class ShelfWrites(
 
     fun clearRemoved() {
         scope.launch {
-            withContext(Dispatchers.IO) { graph.shelf.clearRemoved(UUID.randomUUID().toString()) }
+            withContext(Dispatchers.IO) {
+                graph.shelf.clearRemoved(UUID.randomUUID().toString())
+                graph.pulls.clear()
+            }
             justPulled.clear()
+            reloadReasons()
             flash("已清空已下架记录")
             refresh()
         }
@@ -224,6 +232,8 @@ class ShelfWrites(
             if (reason == null) {
                 flash("已放回架上")
                 justPulled.remove(batchId)
+                withContext(Dispatchers.IO) { graph.pulls.forget(batchId) }
+                reloadReasons()
             } else {
                 message.value = "没有放回去。"
             }
@@ -257,6 +267,19 @@ class ShelfWrites(
     }
 
     private val justPulled = mutableListOf<String>()
+
+    private suspend fun noteCause(batchId: String, cause: String?) {
+        val batch = batches.value.firstOrNull { it.id == batchId }
+        val token = PullCauses.parse(cause)?.let(PullCauses::token) ?: PullCauses.token(
+            PullCauses.choose(
+                batch?.expiry ?: return,
+                java.time.LocalDate.now(),
+                soonDays.value,
+            ),
+        )
+        withContext(Dispatchers.IO) { graph.pulls.put(batchId, token) }
+        reloadReasons()
+    }
 
     private fun rememberPull(batchId: String) {
         justPulled.remove(batchId)

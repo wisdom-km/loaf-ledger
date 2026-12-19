@@ -1,24 +1,22 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun CaptureCard(
@@ -26,50 +24,75 @@ fun CaptureCard(
     busy: Boolean,
     onCamera: () -> Unit,
     onAlbum: () -> Unit,
+    onAlbumMany: () -> Unit,
+    onReview: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val steps = listOf(
         CaptureKind.Barcode to "条码",
         CaptureKind.Front to "正面",
         CaptureKind.Date to "日期",
     )
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-    ) {
+    val order = listOf(CaptureKind.Barcode, CaptureKind.Front, CaptureKind.Date)
+    val here = order.indexOf(capture.kind)
+    LedgerSheet(onDismiss) {
         Column(
-            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                steps.forEach { (kind, label) ->
-                    val current = kind == capture.kind
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("拍照入库", modifier = Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("×", fontSize = 22.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                steps.forEachIndexed { index, (_, label) ->
+                    val ready = capture.ready
+                    val done = !ready && index < here
+                    val current = index == here && !ready
+                    val mark = when {
+                        ready || done -> "✓ "
+                        else -> ""
+                    }
                     Text(
-                        label,
-                        color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                        mark + label,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                when {
+                                    ready || done -> LoafInk.ReadyWash
+                                    current -> LoafInk.Apricot
+                                    else -> LoafInk.StepperFill
+                                },
+                            )
+                            .padding(vertical = 8.dp),
+                        color = when {
+                            ready || done -> LoafInk.Ready
+                            current -> LoafInk.ApricotInk
+                            else -> LoafInk.InkMuted
+                        },
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
-            Text(
-                capture.title,
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Text(capture.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Text(
                 if (busy) "正在识别这一张" else capture.detail,
+                color = LoafInk.InkMuted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = onCamera, enabled = !busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-                Text("拍照")
+            if (!capture.ready) {
+                PrimaryButton(if (busy) "请稍等" else "拍照", onClick = onCamera, enabled = !busy)
+                OutlineCapsule("从相册选择", onClick = onAlbum, modifier = Modifier.fillMaxWidth())
+                OutlineCapsule("从相册批量选择", onClick = onAlbumMany, modifier = Modifier.fillMaxWidth())
             }
-            OutlinedButton(onClick = onAlbum, enabled = !busy, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-                Text("从相册选")
-            }
+            PrimaryButton(
+                "开始核对",
+                onClick = onReview,
+                enabled = capture.ready && !busy,
+            )
         }
     }
 }

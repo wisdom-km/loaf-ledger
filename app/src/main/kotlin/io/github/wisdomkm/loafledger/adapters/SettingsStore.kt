@@ -201,6 +201,24 @@ class SettingsStore(
         val EXACT_ASKED = booleanPreferencesKey("exact_alarm_asked")
         val CHAT_USER = stringPreferencesKey("chat_user_bubble")
         val CHAT_REPLY = stringPreferencesKey("chat_reply_bubble")
+        val SHOW_BACK = booleanPreferencesKey("show_secondary_back")
+    }
+
+    suspend fun readShowSecondaryBack(): Boolean {
+        return context.settingsStore.data.first()[SHOW_BACK] ?: true
+    }
+
+    suspend fun writeShowSecondaryBack(show: Boolean) {
+        context.settingsStore.edit { prefs -> prefs[SHOW_BACK] = show }
+        logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "secondary_back_saved",
+                requestId = null,
+                module = "settings",
+                fields = mapOf("show" to show.toString()),
+            ),
+        )
     }
 
     suspend fun readChatColors(): ChatColors {

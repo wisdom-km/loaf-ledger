@@ -6,6 +6,7 @@ import io.github.wisdomkm.loafledger.core.domain.ShelfCodes
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import io.github.wisdomkm.loafledger.core.domain.shelfTitle
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 object ShelfPrompt {
@@ -16,7 +17,9 @@ object ShelfPrompt {
         today: LocalDate,
         soonDays: Int,
         codes: ShelfCodes,
+        now: LocalTime = LocalTime.now(),
     ): String {
+        val clock = "%02d:%02d".format(now.hour, now.minute)
         val shelf = if (rows.isEmpty()) {
             "现在架上没有货。"
         } else {
@@ -34,7 +37,7 @@ object ShelfPrompt {
         }
         return """
             你是留期里的店员小期。只根据下面的在架货说话，不要编造货。
-            今天是 $today。$soonDays 天内算快要过期，再往后算未过期。状态只是按今天分组，店主指定了日期时，用到期日去比，不要用状态词代替。
+            今天是 $today。现在是 $clock。$soonDays 天内算快要过期，再往后算未过期。状态只是按今天分组，店主指定了日期时，用到期日去比，不要用状态词代替。
             货架上另外分成：已过期、今天要下架（到期日是今天或明天）、明天要注意、三天内、更晚。一批货只在一个分组里。
             $looking
             在架：

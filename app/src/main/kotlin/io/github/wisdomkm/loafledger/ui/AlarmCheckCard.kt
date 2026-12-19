@@ -88,32 +88,30 @@ fun AlarmCheckCard() {
         .count { !it } + if (showFull && !checks.fullScreen) 1 else 0
     val allAllowed = missing == 0
     var guideOpen by remember { mutableStateOf(!allAllowed) }
-    SettingsSection(title = "闹钟与提醒") {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            if (muted) {
-                Text(
-                    "手机闹钟音量为 0，请按侧边音量键调大",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            } else {
-                val tone = if (allAllowed) SettingsReady else MaterialTheme.colorScheme.error
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(tone, CircleShape))
-                    Text(
-                        if (allAllowed) "闹钟权限已就绪" else "还有 $missing 项权限待开启",
-                        modifier = Modifier.padding(start = 8.dp),
-                        color = tone,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
+    val tone = when {
+        muted -> LoafInk.PullToday
+        allAllowed -> LoafInk.Ready
+        else -> LoafInk.Overdue
+    }
+    val headline = when {
+        muted -> "手机闹钟音量为 0，请按侧边音量键调大"
+        allAllowed -> "闹钟权限已就绪"
+        else -> "还有 $missing 项权限待开启"
+    }
+    GroupedSectionCard(title = "闹钟与权限自检") {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).background(tone, CircleShape))
+            Text(
+                headline,
+                modifier = Modifier.padding(start = 8.dp),
+                color = tone,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+            )
         }
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             Row(
@@ -137,7 +135,7 @@ fun AlarmCheckCard() {
                         contentColor = MaterialTheme.colorScheme.primary,
                     ),
                 ) {
-                    Text("测试闹钟（5 秒后响）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("测试闹钟（5 秒后响）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = {
@@ -148,22 +146,28 @@ fun AlarmCheckCard() {
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text("停止响铃", fontSize = 14.sp, maxLines = 1)
+                    Text("立刻停止响铃", fontSize = 12.sp, maxLines = 1)
                 }
             }
         }
         if (left >= 0) {
-            Text(
-                if (left > 0) {
-                    "$left 秒后响铃，现在按电源键锁屏即可测试亮屏、响铃与震动"
-                } else {
-                    "已到点。若没有响，看下面的权限。"
-                },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).background(LoafInk.InkMuted, CircleShape))
+                Text(
+                    if (left > 0) {
+                        "$left 秒后响铃，现在按电源键锁屏即可测试亮屏、响铃与震动"
+                    } else {
+                        "已到点。若没有响，看下面的权限。"
+                    },
+                    modifier = Modifier.padding(start = 8.dp),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = LoafInk.InkMuted,
+                )
+            }
         }
         SettingsDivider()
         PermissionLine("通知开关", checks.notifications, alwaysChevron = true) { openNotificationSettings(context) }
@@ -187,7 +191,7 @@ private fun PermissionLine(
     alwaysChevron: Boolean = false,
     onOpen: () -> Unit,
 ) {
-    val tone = if (allowed) SettingsReady else MaterialTheme.colorScheme.error
+    val tone = if (allowed) LoafInk.Ready else LoafInk.Overdue
     val trailing = when {
         allowed && alwaysChevron -> "已开启 ›"
         allowed -> "已开启"
@@ -201,12 +205,13 @@ private fun PermissionLine(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(8.dp).background(tone, CircleShape))
         Text(
             label,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = LoafInk.Ink,
         )
         Text(trailing, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tone)
     }

@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,9 +16,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,8 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-val SettingsReady = Color(0xFF2E7D32)
 
 @Composable
 fun SettingsSection(
@@ -145,7 +147,7 @@ fun SettingsSegmentedRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .heightIn(min = 36.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 .padding(3.dp),
@@ -155,7 +157,7 @@ fun SettingsSegmentedRow(
                 if (on) {
                     Surface(
                         onClick = { onSelect(id) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.weight(1f).heightIn(min = 30.dp),
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surface,
                     ) {
@@ -171,7 +173,7 @@ fun SettingsSegmentedRow(
                     }
                 } else {
                     Box(
-                        Modifier.weight(1f).fillMaxHeight().clickable { onSelect(id) },
+                        Modifier.weight(1f).heightIn(min = 30.dp).clickable { onSelect(id) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -185,5 +187,76 @@ fun SettingsSegmentedRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun SettingsSwitchRow(
+    title: String,
+    subtitle: String = "",
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChecked: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) LoafInk.Ink else LoafInk.Ink.copy(alpha = 0.38f),
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = LoafInk.InkMuted,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChecked,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = LoafInk.CrustPrimary,
+                checkedThumbColor = Color.White,
+                uncheckedTrackColor = LoafInk.StepperFill,
+                uncheckedThumbColor = Color.White,
+                uncheckedBorderColor = LoafInk.Hairline,
+            ),
+        )
+    }
+}
+
+@Composable
+fun SettingsClockRow(
+    hour: Int,
+    minute: Int,
+    enabled: Boolean,
+    onSave: (Int, Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = "默认新货提醒时间",
+        trailing = "%02d:%02d".format(hour, minute),
+        enabled = enabled,
+        onClick = { if (enabled) open = true },
+    )
+    if (open) {
+        DefaultClockSheet(
+            hour = hour,
+            minute = minute,
+            onDismiss = { open = false },
+            onSave = { nextHour, nextMinute ->
+                open = false
+                onSave(nextHour, nextMinute)
+            },
+        )
     }
 }

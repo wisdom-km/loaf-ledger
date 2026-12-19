@@ -1,33 +1,65 @@
 package io.github.wisdomkm.loafledger.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
+import kotlinx.coroutines.launch
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 fun batchShots(batch: StoredBatch): List<Pair<String, String>> {
     val shots = mutableListOf<Pair<String, String>>()
@@ -45,10 +77,33 @@ fun ZoomScreen(
     paths: List<String>,
     labels: List<String>,
     start: Int = 0,
+    showBack: Boolean = true,
+    onBack: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    DisposableEffect(Unit) {
+        val activity = context.findActivity() as? ComponentActivity
+        activity?.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        onDispose {
+            activity?.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                ),
+                navigationBarStyle = SystemBarStyle.light(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT,
+                ),
+            )
+        }
+    }
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (paths.size - 1).coerceAtLeast(0))) {
         paths.size
     }
+    val scope = rememberCoroutineScope()
     val page = pager.currentPage
     var scale by remember(page) { mutableFloatStateOf(1f) }
     var offset by remember(page) { mutableStateOf(Offset.Zero) }
@@ -57,13 +112,37 @@ fun ZoomScreen(
         scale = next
         offset = if (next <= 1f) Offset.Zero else offset + pan
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+    Column(
+        Modifier.fillMaxSize().background(LoafInk.ZoomDark).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showBack) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clickable(onClick = onBack)
+                        .semantics { contentDescription = "返回" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("‹", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text("双指缩放", color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp)
+            }
+        }
         if (paths.isEmpty()) {
-            Text("这批没有照片")
+            Text("这批没有照片", color = Color.White)
             return@Column
         }
-        Text(labels.getOrElse(page) { "照片" })
         HorizontalPager(
             state = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -74,7 +153,7 @@ fun ZoomScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(LoafInk.ZoomDark)
                     .then(
                         if (shown) {
                             Modifier.transformable(state = transform, canPan = { _ -> scale > 1.05f })
@@ -113,6 +192,56 @@ fun ZoomScreen(
                 )
             }
         }
-        Text(if (paths.size > 1) "左右滑动换一张。双指拨开可以放大，点两下也能放大。" else "双指拨开可以放大，点两下也能放大。")
+        FilmStrip(paths, labels, page) { index ->
+            if (index != page) scope.launch { pager.animateScrollToPage(index) }
+        }
+    }
+}
+
+@Composable
+private fun FilmStrip(
+    paths: List<String>,
+    labels: List<String>,
+    page: Int,
+    onPick: (Int) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        paths.forEachIndexed { index, path ->
+            val raw = labels.getOrElse(index) { "照片" }
+            val label = if (raw == "商品名") "正面" else raw
+            val on = index == page
+            Column(
+                Modifier
+                    .width(76.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(
+                        width = if (on) 2.dp else 1.dp,
+                        color = if (on) Color.White else Color.White.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .clickable { onPick(index) }
+                    .padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PhotoThumb(
+                    path = path,
+                    description = label,
+                    modifier = Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(6.dp)),
+                    maxPx = 256,
+                    scale = ContentScale.Crop,
+                )
+                Text(
+                    label,
+                    modifier = Modifier.padding(top = 4.dp),
+                    color = if (on) Color.White else Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }

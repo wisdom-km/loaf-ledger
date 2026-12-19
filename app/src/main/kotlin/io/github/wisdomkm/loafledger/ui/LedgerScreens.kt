@@ -12,7 +12,12 @@ enum class Place { Shelf, Calendar, Mine }
 
 enum class CaptureKind { Barcode, Front, Date }
 
-data class CaptureStep(val kind: CaptureKind, val title: String, val detail: String)
+data class CaptureStep(
+    val kind: CaptureKind,
+    val title: String,
+    val detail: String,
+    val ready: Boolean = false,
+)
 
 sealed interface Screen {
     data class Main(val place: Place) : Screen
@@ -64,6 +69,7 @@ data class ChatLine(
     val cards: List<TalkCard> = emptyList(),
     val id: Long = chatIds.incrementAndGet(),
     val createdAtMillis: Long = System.currentTimeMillis(),
+    val thoughtSeconds: Int = 0,
 )
 
 internal fun paintChat(
@@ -72,6 +78,7 @@ internal fun paintChat(
     say: String,
     live: Boolean,
     cards: List<TalkCard> = emptyList(),
+    seconds: Int = 0,
 ) {
     chat.update { lines ->
         val index = lines.indexOfLast { !it.mine }
@@ -84,6 +91,7 @@ internal fun paintChat(
                 live = live,
                 thoughtOpen = if (say.isNotBlank()) false else current.thoughtOpen,
                 cards = if (live) emptyList() else cards,
+                thoughtSeconds = if (live) current.thoughtSeconds else seconds,
             )
         }
     }

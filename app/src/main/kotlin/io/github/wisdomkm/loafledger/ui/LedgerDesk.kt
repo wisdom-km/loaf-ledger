@@ -8,6 +8,7 @@ import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -21,9 +22,36 @@ class LedgerDesk(
     private val applyShelf: (List<StoredBatch>, Int, List<StoredBatch>) -> Unit,
     private val armNext: suspend () -> Unit,
 ) {
+    private val _showBack = MutableStateFlow(true)
+    val showBack: StateFlow<Boolean> = _showBack
+    private val _pullReasons = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pullReasons: StateFlow<Map<String, String>> = _pullReasons
+
+    suspend fun loadChrome() {
+        val loaded = withContext(Dispatchers.IO) {
+            graph.settings.readShowSecondaryBack() to graph.pulls.load()
+        }
+        _showBack.value = loaded.first
+        _pullReasons.value = loaded.second
+    }
+
+    fun reloadReasons() {
+        scope.launch {
+            _pullReasons.value = withContext(Dispatchers.IO) { graph.pulls.load() }
+        }
+    }
+
     suspend fun loadSettings(): ArkSettings = graph.settings.read()
 
     suspend fun loadClock(): ShopClock = graph.settings.readClock()
+
+    fun saveShowBack(show: Boolean) {
+        _showBack.value = show
+        scope.launch {
+            graph.settings.writeShowSecondaryBack(show)
+            message.value = "设置已保存"
+        }
+    }
 
     fun saveSettings(settings: ArkSettings) {
         scope.launch {

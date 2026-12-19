@@ -14,6 +14,7 @@ data class SavedMessage(
     val thought: String,
     val cards: List<SavedCard>,
     val createdAtMillis: Long,
+    val thoughtSeconds: Int = 0,
 )
 
 data class ChatSession(

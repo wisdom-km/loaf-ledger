@@ -17,15 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,13 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.assistant.TalkCard
@@ -50,12 +46,13 @@ import io.github.wisdomkm.loafledger.core.domain.ReplyBlock
 import io.github.wisdomkm.loafledger.core.domain.ReplyFormat
 import io.github.wisdomkm.loafledger.core.domain.ReplySpan
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
 fun FormattedReplyBody(text: String, ink: Color) {
     val blocks = ReplyFormat.parse(text)
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
         blocks.forEachIndexed { index, block ->
             when (block) {
                 ReplyBlock.Spacer -> Spacer(Modifier.height(8.dp))
@@ -68,19 +65,14 @@ fun FormattedReplyBody(text: String, ink: Color) {
                     modifier = Modifier.padding(top = headingTop(blocks, index), bottom = 4.dp),
                 )
                 is ReplyBlock.Bullet -> Row(
-                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    Modifier.padding(bottom = 4.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        "•",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                    )
+                    Text("•", color = LoafInk.CrustPrimary, fontSize = 15.sp, lineHeight = 22.sp)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         annotated(block.spans, ink),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f, fill = false),
                         color = ink,
                         fontSize = 15.sp,
                         lineHeight = 22.sp,
@@ -102,28 +94,31 @@ fun CollapsibleGoodsCards(cards: List<TalkCard>, onOpen: (String) -> Unit) {
     if (cards.isEmpty()) return
     var open by remember(cards) { mutableStateOf(false) }
     val shown = if (cards.size <= 4 || open) cards else cards.take(4)
-    Column(Modifier.fillMaxWidth()) {
+    val hidden = cards.size - 4
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 14.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            thickness = 0.5.dp,
+            color = LoafInk.Hairline.copy(alpha = 0.7f),
         )
         shown.forEach { card -> GoodsCard(card) { onOpen(card.name) } }
         if (cards.size > 4) {
-            val label = if (open) "收起 ▴" else "展开其余 ${cards.size - 4} 批 ▾"
+            val label = if (open) "收起 ▴" else "展开其余 $hidden 批 ▾"
             val shape = RoundedCornerShape(12.dp)
             Text(
                 label,
-                color = MaterialTheme.colorScheme.primary,
+                color = LoafInk.ApricotInk,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
+                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium).tabular(),
                 modifier = Modifier
                     .padding(horizontal = 14.dp)
                     .padding(top = 4.dp, bottom = 10.dp)
                     .fillMaxWidth()
+                    .heightIn(min = 36.dp)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), shape)
+                    .background(LoafInk.Apricot)
                     .clickable { open = !open }
                     .padding(vertical = 8.dp),
             )
@@ -131,7 +126,6 @@ fun CollapsibleGoodsCards(cards: List<TalkCard>, onOpen: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatHistorySheet(
     sessions: List<ChatSession>,
@@ -142,54 +136,46 @@ fun ChatHistorySheet(
     onDismiss: () -> Unit,
 ) {
     var pending by remember { mutableStateOf<String?>(null) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        scrimColor = Color.Black.copy(alpha = 0.32f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outlineVariant) },
-    ) {
-        val sheetMax = (LocalConfiguration.current.screenHeightDp - 48).dp
+    val groups = groupedSessions(sessions)
+    LedgerSheet(onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = sheetMax)
+                .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "历史对话",
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
+                    color = LoafInk.Ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                val shape = RoundedCornerShape(12.dp)
                 Text(
                     "+ 新对话",
-                    color = MaterialTheme.colorScheme.primary,
+                    color = LoafInk.ApricotInk,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LoafInk.Apricot)
                         .clickable(onClick = onNew)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
             if (sessions.isEmpty()) {
-                Text(
-                    "还没有历史对话",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
+                Text("还没有历史对话", color = LoafInk.InkMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
             }
-            sessions.forEach { session ->
-                HistoryRow(session, session.id == activeId, onSelect) { pending = session.id }
+            groups.forEach { (label, rows) ->
+                Text(label, color = LoafInk.InkMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                rows.forEach { session ->
+                    HistoryRow(session, session.id == activeId, onSelect) { pending = session.id }
+                }
             }
         }
     }
@@ -204,7 +190,7 @@ fun ChatHistorySheet(
                         pending = null
                         if (id != null) onDelete(id)
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.textButtonColors(contentColor = LoafInk.Overdue),
                 ) { Text("删除") }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } },
@@ -219,41 +205,48 @@ private fun HistoryRow(
     onSelect: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .clip(shape)
-            .background(if (selected) scheme.primaryContainer else scheme.background)
-            .border(
-                if (selected) 1.5.dp else 1.dp,
-                if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.5f),
-                shape,
-            )
+            .background(if (selected) LoafInk.Apricot else LoafInk.Paper)
+            .border(1.dp, if (selected) LoafInk.CrustPrimary else LoafInk.Hairline, shape)
             .clickable { onSelect(session.id) }
-            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 session.title,
+                color = LoafInk.Ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "${chatWhen(session.updatedAtMillis)} · 共 ${session.messages.size} 条",
+                "${chatWhen(createdMillis(session))} · 共 ${session.messages.size} 条",
+                color = LoafInk.InkMuted,
                 fontSize = 12.sp,
-                color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontSize = 12.sp).tabular(),
             )
         }
-        TextButton(onClick = onDelete) {
-            Text("删除", fontSize = 13.sp, color = scheme.onSurfaceVariant)
+        if (selected) {
+            Text("✓", color = LoafInk.CrustPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
+        Text(
+            "删除",
+            color = LoafInk.InkMuted,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .heightIn(min = 32.dp)
+                .clickable(onClick = onDelete)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
 }
 
@@ -268,20 +261,27 @@ private fun GoodsCard(card: TalkCard, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PhotoThumb(
-            card.photo,
-            card.name,
-            Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
-            maxPx = 256,
-        )
+        PhotoThumb(card.photo, card.name, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), maxPx = 256)
         Column(Modifier.weight(1f)) {
-            Text(card.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${card.expiry}  ·  ${card.quantity} 个", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                card.name,
+                color = LoafInk.Ink,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${card.expiry}  ·  ${card.quantity} 个",
+                color = LoafInk.InkMuted,
+                fontSize = 13.sp,
+                style = TextStyle(fontSize = 13.sp).tabular(),
+            )
         }
     }
 }
 
-private fun headingTop(blocks: List<ReplyBlock>, index: Int): androidx.compose.ui.unit.Dp {
+private fun headingTop(blocks: List<ReplyBlock>, index: Int): Dp {
     if (index == 0 || blocks[index - 1] is ReplyBlock.Spacer) return 0.dp
     return 8.dp
 }
@@ -294,6 +294,26 @@ private fun annotated(spans: List<ReplySpan>, ink: Color) = buildAnnotatedString
             append(span.text)
         }
     }
+}
+
+private fun createdMillis(session: ChatSession): Long {
+    return session.messages.minOfOrNull { it.createdAtMillis } ?: session.updatedAtMillis
+}
+
+private fun groupedSessions(sessions: List<ChatSession>): List<Pair<String, List<ChatSession>>> {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    fun bucket(session: ChatSession): String {
+        val day = Instant.ofEpochMilli(createdMillis(session)).atZone(zone).toLocalDate()
+        return when (day) {
+            today -> "今天"
+            today.minusDays(1) -> "昨天"
+            else -> "更早"
+        }
+    }
+    return listOf("今天", "昨天", "更早").map { label ->
+        label to sessions.filter { bucket(it) == label }
+    }.filter { it.second.isNotEmpty() }
 }
 
 private fun chatWhen(millis: Long): String {

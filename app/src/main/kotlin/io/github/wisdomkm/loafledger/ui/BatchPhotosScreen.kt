@@ -1,95 +1,166 @@
 package io.github.wisdomkm.loafledger.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 
 @Composable
 fun BatchPhotosScreen(
     batch: StoredBatch,
     onZoom: (String) -> Unit,
-    onRemind: () -> Unit,
+    onRemind: (StoredBatch) -> Unit,
     onReplace: (String, String) -> Unit,
     onDenied: () -> Unit,
     onUnreadable: () -> Unit,
+    showBack: Boolean = true,
+    onBack: () -> Unit = {},
 ) {
     val front = rememberPhotoPick({ onReplace("front", it) }, onDenied, onUnreadable)
     val date = rememberPhotoPick({ onReplace("date", it) }, onDenied, onUnreadable)
     val code = rememberPhotoPick({ onReplace("barcode", it) }, onDenied, onUnreadable)
-    val single = batch.namePhotoPath.isBlank()
-    Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(batch.productName, style = MaterialTheme.typography.headlineMedium)
-        Text("${batch.expiry}  ·  ${batch.quantity} 个")
-        Text(
-            batch.reminderAt?.let { reminderCaption(it) } ?: "提醒",
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable(onClick = onRemind),
-        )
-        if (batch.barcode.isNotBlank()) Text("条码已记下。下次再拍这个码，会沿用品名和正面。")
-        if (single) {
-            Text("入库时拍的那张")
-            PhotoThumb(
-                batch.photoPath,
-                batch.productName,
-                Modifier.fillMaxWidth().height(240.dp).clickable { onZoom("照片") },
-                maxPx = 720,
+    val dateZoom = if (batch.namePhotoPath.isBlank()) "照片" else "日期"
+    Column(Modifier.fillMaxSize().background(LoafInk.Paper)) {
+        LedgerTopBar(title = "包装照片", onBack = if (showBack) onBack else null)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "${batch.productName} · 到期 ${batch.expiry}",
+                color = LoafInk.InkMuted,
+                fontSize = 13.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
             )
-            ReplaceRow(date)
-        } else {
-            Text("商品名")
-            PhotoThumb(
-                batch.namePhotoPath,
-                "商品名",
-                Modifier.fillMaxWidth().height(220.dp).clickable { onZoom("商品名") },
-                maxPx = 720,
+            Text(
+                batch.reminderAt?.let { reminderCaption(it) } ?: "提醒",
+                color = LoafInk.CrustPrimary,
+                fontSize = 13.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.clickable { onRemind(batch) },
             )
-            ReplaceRow(front)
-            Text("日期")
-            PhotoThumb(
-                batch.photoPath,
-                "日期",
-                Modifier.fillMaxWidth().height(220.dp).clickable { onZoom("日期") },
-                maxPx = 720,
+            if (batch.barcode.isNotBlank()) {
+                Text(
+                    "条码已记下。下次再拍这个码，会沿用品名和正面。",
+                    color = LoafInk.InkMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+            PhotoBlock(accent = false) {
+                ShotBody("条码", batch.barcode, if (batch.barcode.isBlank()) LoafInk.InkMuted else LoafInk.Ready, batch.barcodePhotoPath, "条码", code, onZoom)
+            }
+            PhotoBlock(accent = false) {
+                ShotBody("正面", "", LoafInk.InkMuted, batch.namePhotoPath, "商品名", front, onZoom)
+            }
+            PhotoBlock(accent = true) {
+                ShotBody("日期", "核对打码", LoafInk.PullToday, batch.photoPath, dateZoom, date, onZoom)
+            }
+            Text(
+                "照片只存在这台手机里，\n不会上传。",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                color = LoafInk.InkMuted,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                textAlign = TextAlign.Center,
             )
-            ReplaceRow(date)
-        }
-        if (batch.barcodePhotoPath.isNotBlank()) {
-            Text(if (batch.barcode.isBlank()) "条码" else "条码 ${batch.barcode}")
-            PhotoThumb(
-                batch.barcodePhotoPath,
-                "条码",
-                Modifier.fillMaxWidth().height(160.dp).clickable { onZoom("条码") },
-                maxPx = 720,
-            )
-            ReplaceRow(code)
-        } else {
-            ReplaceRow(code, camera = "补拍条码", album = "从相册补条码")
         }
     }
 }
 
 @Composable
-private fun ReplaceRow(pick: PhotoPick, camera: String = "重拍", album: String = "相册换") {
-    Row {
-        TextButton(onClick = pick.camera) { Text(camera) }
-        TextButton(onClick = pick.album) { Text(album) }
+private fun PhotoBlock(accent: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (accent) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(LoafInk.Card)
+                .border(1.5.dp, LoafInk.PullToday, RoundedCornerShape(16.dp)),
+            content = content,
+        )
+    } else {
+        GroupedSectionCard(content = content)
     }
+}
+
+@Composable
+private fun ShotBody(
+    title: String,
+    hint: String,
+    hintColor: Color,
+    path: String,
+    zoomLabel: String,
+    pick: PhotoPick,
+    onZoom: (String) -> Unit,
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.weight(1f), color = LoafInk.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (hint.isNotBlank()) {
+                Text(
+                    hint,
+                    color = hintColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PhotoThumb(
+                path,
+                title,
+                Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)).clickable { onZoom(zoomLabel) },
+                maxPx = 720,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShotAction("放大", LoafInk.Apricot) { onZoom(zoomLabel) }
+                ShotAction("重拍", LoafInk.StepperFill, pick.camera)
+                ShotAction("从相册换", LoafInk.StepperFill, pick.album)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShotAction(text: String, wash: Color, onClick: () -> Unit) {
+    Text(
+        text,
+        color = LoafInk.Ink,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(wash)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
