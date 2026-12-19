@@ -96,7 +96,8 @@ class ChatStore(filesDir: File, private val logger: AppLogger) {
                         .put("text", message.text)
                         .put("thought", message.thought)
                         .put("cards", cards)
-                        .put("createdAtMillis", message.createdAtMillis),
+                        .put("createdAtMillis", message.createdAtMillis)
+                        .put("thoughtSeconds", message.thoughtSeconds),
                 )
             }
             array.put(
@@ -134,6 +135,7 @@ class ChatStore(filesDir: File, private val logger: AppLogger) {
                 thought = message.optString("thought"),
                 cards = decodeCards(message.optJSONArray("cards")),
                 createdAtMillis = message.optLong("createdAtMillis"),
+                thoughtSeconds = message.optInt("thoughtSeconds"),
             )
         }
     }

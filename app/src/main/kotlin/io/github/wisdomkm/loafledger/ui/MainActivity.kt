@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
                     val model: LedgerModel = viewModel(factory = LedgerModel.factory(graph))
                     val screen by model.screen.collectAsState()
                     val pullLines by model.pullLines.collectAsState()
+                    val soonDays by model.soonDays.collectAsState()
+                    val showBack by model.desk.showBack.collectAsState()
                     val ring by AlarmRingService.activeRing.collectAsState()
                     var inFront by remember { mutableStateOf(false) }
                     val lifecycleOwner = LocalLifecycleOwner.current
@@ -123,7 +125,14 @@ class MainActivity : ComponentActivity() {
                         if (inFront && ring != null) openAlarm(context)
                     }
                     if (pullLines.isNotEmpty()) {
-                        PullDueDialog(pullLines, model::dismissPull, model::openPulled, model::pull)
+                        PullDueDialog(
+                            pullLines,
+                            soonDays,
+                            model::dismissPull,
+                            model::openPulled,
+                            model::pullAs,
+                            model::minusOne,
+                        )
                     }
                     BackHandler {
                         if (!model.goBack()) finish()
@@ -133,8 +142,20 @@ class MainActivity : ComponentActivity() {
                         is Screen.Confirm -> ConfirmPage(model, current, inset)
                         is Screen.Dates -> DatesPage(model, current.productName, inset)
                         is Screen.Revise -> RevisePage(model, current, inset)
-                        is Screen.Zoom -> Box(inset) {
-                            ZoomScreen(current.title, current.paths, current.labels, current.start)
+                        is Screen.Zoom -> Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(LoafInk.ZoomDark)
+                                .windowInsetsPadding(WindowInsets.safeDrawing),
+                        ) {
+                            ZoomScreen(
+                                current.title,
+                                current.paths,
+                                current.labels,
+                                current.start,
+                                showBack = showBack,
+                                onBack = { model.goBack() },
+                            )
                         }
                         is Screen.Engine -> EnginePage(model, inset)
                         is Screen.Photos -> PhotosPage(model, current.batchId, inset)
@@ -207,7 +228,7 @@ private fun ShopShell(
             if (showTabs) {
                 Column(Modifier.fillMaxWidth().background(Dock)) {
                     HorizontalDivider(thickness = 0.8.dp, color = DockLine)
-                    Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                         DockTab(Place.Shelf, "在架", R.drawable.ic_tab_shelf, R.drawable.ic_tab_shelf_active, place, onSelect)
                         DockTab(Place.Calendar, "日历", R.drawable.ic_tab_calendar, R.drawable.ic_tab_calendar_active, place, onSelect)
                         DockTab(Place.Mine, "小期", R.drawable.ic_tab_ai, R.drawable.ic_tab_ai_active, place, onSelect)
@@ -217,14 +238,14 @@ private fun ShopShell(
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             content()
         }
     }
 }
 
-private val Dock = Color(0xFFECE4D6)
-private val DockLine = Color(0xFFD5CBB8)
+private val Dock = LoafInk.Dock
+private val DockLine = LoafInk.Hairline
 
 @Composable
 private fun RowScope.DockTab(
@@ -238,7 +259,7 @@ private fun RowScope.DockTab(
     val selected = current == place
     val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        Modifier.weight(1f).fillMaxHeight().clickable { onSelect(place) },
+        Modifier.weight(1f).heightIn(min = 54.dp).clickable { onSelect(place) }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

@@ -23,6 +23,7 @@ import java.io.File
 class PhotoPick(
     val camera: () -> Unit,
     val album: () -> Unit,
+    val albumMany: () -> Unit,
 )
 
 @Composable
@@ -30,11 +31,13 @@ fun rememberPhotoPick(
     onPath: (String) -> Unit,
     onDenied: () -> Unit,
     onUnreadable: () -> Unit,
+    onPaths: (List<String>) -> Unit = {},
 ): PhotoPick {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
     val deliver = rememberUpdatedState(onPath)
+    val deliverMany = rememberUpdatedState(onPaths)
     val denied = rememberUpdatedState(onDenied)
     val unreadable = rememberUpdatedState(onUnreadable)
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -55,18 +58,31 @@ fun rememberPhotoPick(
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val path = withContext(Dispatchers.IO) { runCatching { copyPickedPhoto(context, uri) }.getOrNull() }
+            val path = withContext(Dispatchers.IO) { runCatching { copyPickedPhoto(context, uri, 0) }.getOrNull() }
             if (path == null) unreadable.value() else deliver.value(path)
         }
     }
+    val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(3)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val paths = withContext(Dispatchers.IO) {
+                uris.mapIndexedNotNull { index, uri ->
+                    runCatching { copyPickedPhoto(context, uri, index) }.getOrNull()
+                }
+            }
+            if (paths.isEmpty()) unreadable.value() else deliverMany.value(paths)
+        }
+    }
+    val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
     return PhotoPick(
         camera = { camera.launch(Manifest.permission.CAMERA) },
-        album = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        album = { pick.launch(request) },
+        albumMany = { many.launch(request) },
     )
 }
 
-private fun copyPickedPhoto(context: Context, uri: Uri): String {
-    val file = File(context.cacheDir, "pick-${System.currentTimeMillis()}.jpg")
+private fun copyPickedPhoto(context: Context, uri: Uri, salt: Int): String {
+    val file = File(context.cacheDir, "pick-${System.currentTimeMillis()}-$salt.jpg")
     context.contentResolver.openInputStream(uri).use { input ->
         if (input == null) throw java.io.IOException("empty")
         file.outputStream().use { output -> input.copyTo(output) }

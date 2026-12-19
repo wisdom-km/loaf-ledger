@@ -5,14 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +40,7 @@ fun LedgerBackupCard(
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Pair<File, LedgerPreview>?>(null) }
-    var picks by remember { mutableStateOf<List<Pair<String, File>>>(emptyList()) }
+    var snaps by remember { mutableStateOf<List<SnapRow>>(emptyList()) }
     var picking by remember { mutableStateOf(false) }
     val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -83,10 +79,8 @@ fun LedgerBackupCard(
             busy = false
         }
     }
-    SettingsSection(
-        title = "账本备份",
-        footer = "导出含账本与照片；火山引擎密钥只留在本机，不会打进备份。",
-    ) {
+    Column(Modifier.fillMaxWidth()) {
+        GroupedSectionCard(title = "数据备份与恢复") {
         SettingsActionRow(
             title = "导出账本备份",
             subtitle = "账本与照片打包成 zip，文件名带当天日期",
@@ -117,12 +111,15 @@ fun LedgerBackupCard(
                 if (busy) return@SettingsActionRow
                 scope.launch {
                     busy = true
-                    val files = withContext(Dispatchers.IO) { snapshots() }
-                    picks = files.mapNotNull { file ->
-                        val caption = BackupKeep.caption(file.name) ?: return@mapNotNull null
-                        caption to file
+                    val loaded = withContext(Dispatchers.IO) {
+                        snapshots().mapNotNull { file ->
+                            val caption = BackupKeep.caption(file.name) ?: return@mapNotNull null
+                            val seen = runCatching { previewBackup(file) }.getOrElse { LedgerPreview(false) }
+                            SnapRow(file, caption, seen.onShelf, seen.total, seen.readable)
+                        }.sortedByDescending { BackupKeep.stampOf(it.file.name).orEmpty() }
                     }
-                    if (picks.isEmpty()) note = "还没有本机快照。" else picking = true
+                    snaps = loaded
+                    if (loaded.isEmpty()) note = "还没有本机快照。" else picking = true
                     busy = false
                 }
             },
@@ -136,57 +133,47 @@ fun LedgerBackupCard(
                 lineHeight = 18.sp,
             )
         }
+        }
+        Text(
+            "导出含账本与照片；火山引擎密钥只留在本机，不会打进备份。",
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
+            color = LoafInk.InkMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
     }
-    if (picking) {
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            title = { Text("从本机快照回退") },
-            text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    picks.forEach { (caption, file) ->
-                        TextButton(onClick = {
-                            picking = false
-                            scope.launch {
-                                busy = true
-                                val seen = withContext(Dispatchers.IO) { previewBackup(file) }
-                                if (!seen.readable) note = "这份备份读不出来。" else pending = file to seen
-                                busy = false
-                            }
-                        }) { Text(caption) }
-                    }
+    if (picking && snaps.isNotEmpty()) {
+        SnapshotRestoreSheet(
+            rows = snaps,
+            onDismiss = { picking = false },
+            onRestore = { file ->
+                picking = false
+                scope.launch {
+                    busy = true
+                    note = restoreBackup(file)
+                    busy = false
                 }
             },
-            confirmButton = { TextButton(onClick = { picking = false }) { Text("取消") } },
         )
     }
     val choice = pending
     if (choice != null) {
         val (file, seen) = choice
-        AlertDialog(
-            onDismissRequest = {
+        ZipRestoreSheet(
+            onShelf = seen.onShelf,
+            total = seen.total,
+            onDismiss = {
                 pending = null
                 clearRestoreTemps(context)
             },
-            title = { Text("换上这份账本") },
-            text = {
-                Text("在架 ${seen.onShelf} 批，一共 ${seen.total} 批。换上之前，会先把现在这份另存一份。")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pending = null
-                    scope.launch {
-                        busy = true
-                        note = restoreBackup(file)
-                        clearRestoreTemps(context)
-                        busy = false
-                    }
-                }) { Text("换上") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    pending = null
+            onRestore = {
+                pending = null
+                scope.launch {
+                    busy = true
+                    note = restoreBackup(file)
                     clearRestoreTemps(context)
-                }) { Text("取消") }
+                    busy = false
+                }
             },
         )
     }

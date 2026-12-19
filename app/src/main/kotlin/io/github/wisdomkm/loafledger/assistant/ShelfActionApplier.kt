@@ -8,6 +8,7 @@ import io.github.wisdomkm.loafledger.core.domain.AgentAction
 import io.github.wisdomkm.loafledger.core.domain.BatchPick
 import io.github.wisdomkm.loafledger.core.domain.DateText
 import io.github.wisdomkm.loafledger.core.domain.NameText
+import io.github.wisdomkm.loafledger.core.domain.PullCauses
 import io.github.wisdomkm.loafledger.core.domain.RejectReason
 import io.github.wisdomkm.loafledger.core.domain.ReminderWhen
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
@@ -93,7 +94,7 @@ class ShelfActionApplier(private val graph: AppGraph) {
             return
         }
         when (outcome) {
-            RenameOutcome.Saved -> notes += "品名已改成 $to。"
+            RenameOutcome.Saved -> notes += "已把${from}改名为${to}。"
             is RenameOutcome.Rejected -> {
                 failures += if (outcome.reason == RejectReason.BLANK_NAME) "请填写品名" else "这个品名已经不在架上。"
             }
@@ -145,7 +146,7 @@ class ShelfActionApplier(private val graph: AppGraph) {
         }
     }
 
-    private fun change(
+    private suspend fun change(
         action: AgentAction,
         batch: StoredBatch,
         requestId: String,
@@ -161,8 +162,12 @@ class ShelfActionApplier(private val graph: AppGraph) {
             }
             "set_quantity" -> setQuantity(action, batch, requestId, notes, failures)
             "remove" -> {
-                graph.shelf.markRemoved(batch.id, requestId)
-                notes += "${batch.productName} 已从架上拿掉。"
+                if (graph.shelf.markRemoved(batch.id, requestId) == null) {
+                    rememberRemoved(batch)
+                    notes += "已下架 ${batch.expiry} 到期的${batch.productName}。"
+                } else {
+                    failures += "没有下架。"
+                }
             }
             "set_expiry" -> changeExpiry(action, batch, requestId, clock, notes, failures)
         }
@@ -199,7 +204,7 @@ class ShelfActionApplier(private val graph: AppGraph) {
         }
     }
 
-    private fun setQuantity(
+    private suspend fun setQuantity(
         action: AgentAction,
         batch: StoredBatch,
         requestId: String,
@@ -207,11 +212,19 @@ class ShelfActionApplier(private val graph: AppGraph) {
         failures: MutableList<String>,
     ) {
         if (action.quantity <= 0) {
-            graph.shelf.markRemoved(batch.id, requestId)
-            notes += "${batch.productName} 已从架上拿掉。"
+            if (graph.shelf.markRemoved(batch.id, requestId) == null) {
+                rememberRemoved(batch)
+                notes += "已下架 ${batch.expiry} 到期的${batch.productName}。"
+            } else {
+                failures += "没有下架。"
+            }
         } else {
             val reason = graph.shelf.setQuantity(batch.id, action.quantity, requestId)
-            if (reason == null) notes += "${batch.productName} 现在是 ${action.quantity} 个。" else failures += "个数没有改成。"
+            if (reason == null) {
+                notes += "已将 ${batch.expiry} 的${batch.productName}改为 ${action.quantity} 个。"
+            } else {
+                failures += "个数没有改成。"
+            }
         }
     }
 
@@ -307,6 +320,12 @@ class ShelfActionApplier(private val graph: AppGraph) {
         val zoned = at.atZone(ZoneId.systemDefault())
         return "${zoned.monthValue}月${zoned.dayOfMonth}日 %02d:%02d".format(zoned.hour, zoned.minute)
     }
+    private suspend fun rememberRemoved(batch: StoredBatch) {
+        val soon = graph.settings.readSoonDays()
+        val token = PullCauses.token(PullCauses.choose(batch.expiry, LocalDate.now(), soon))
+        graph.pulls.put(batch.id, token)
+    }
+
     internal data class Applied(val notes: List<String>, val failures: List<String>)
 
     private sealed interface Located {

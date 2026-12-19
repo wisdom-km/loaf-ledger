@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -75,12 +76,27 @@ fun ChatPaletteCard(
         ready = true
     }
     val mark = if (open) "▴" else "▾"
-    SettingsActionRow(
-        title = "对话气泡配色",
-        trailing = "${ChatPalette.userName(user)} · ${ChatPalette.replyName(reply)} $mark",
-        showChevron = false,
-        onClick = { open = !open },
-    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable { open = !open }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("对话气泡配色", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = LoafInk.Ink)
+            Text(
+                "${ChatPalette.userName(user)} · ${ChatPalette.replyName(reply)}",
+                modifier = Modifier.padding(top = 2.dp),
+                fontSize = 12.sp,
+                color = LoafInk.InkMuted,
+            )
+        }
+        PaletteDot(userBubblePaint(user).fill)
+        PaletteDot(replyBubblePaint(reply).fill, Modifier.padding(start = 6.dp))
+        Text(mark, modifier = Modifier.padding(start = 8.dp), fontSize = 13.sp, color = LoafInk.InkMuted)
+    }
     if (!open) return
     Column(Modifier.padding(bottom = 8.dp)) {
         PalettePreview(user, reply)
@@ -104,7 +120,7 @@ private fun PalettePreview(user: String, reply: String) {
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFF6F1E7))
+            .background(LoafInk.Paper)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -118,15 +134,23 @@ private fun PalettePreview(user: String, reply: String) {
 }
 
 @Composable
+private fun PaletteDot(color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(14.dp)
+            .border(1.dp, LoafInk.Hairline, CircleShape)
+            .padding(1.dp)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
 private fun SampleBubble(text: String, paint: BubblePaint, edged: Boolean) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = if (edged) ReplyBubbleShape else UserBubbleShape,
         color = paint.fill,
-        border = if (edged) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-        } else {
-            null
-        },
+        border = if (edged) BorderStroke(0.5.dp, LoafInk.Hairline.copy(alpha = 0.7f)) else null,
     ) {
         Text(text, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = paint.ink, fontSize = 13.sp)
     }

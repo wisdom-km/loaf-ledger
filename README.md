@@ -2,13 +2,13 @@
 
 中文 · [English](README.en.md)
 
-A local Android ledger for one shop. The launcher name is 留期. Version 0.2.45. The lowest Android version stays 24. `java.time` is provided by desugar_jdk_libs 2.1.5.
+A local Android ledger for one shop. The launcher name is 留期. This tree is 0.2.48 (versionCode 50). The published GitHub Release is v0.2.48. The lowest Android version stays 24. `java.time` is provided by desugar_jdk_libs 2.1.5.
 
-店主用一台手机记下在架商品。入库先拍条码，新条码再拍正面和日期，核对后记进这台手机的 SQLite。同一条码用原来的品名。桌面上的名字是「留期」。
+店主用一台手机记下在架商品。入库先拍条码，新条码再拍正面和日期，核对后记进这台手机的 SQLite。同一条码用原来的品名。桌面上的名字是「留期」。这份源码是 0.2.48。GitHub Release 是 v0.2.48。
 
 许可证是 MIT。仓库公开。安装包里没有密钥。
 
-代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.45/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.48/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
 
 ```mermaid
 flowchart TD
@@ -27,9 +27,9 @@ flowchart TD
 
 ## 安装
 
-调试包挂在 [Releases](https://github.com/wisdom-km/loaf-ledger/releases)，文件名 `loaf-ledger.apk`。当前发布是 0.2.45（versionCode 47）。在已经装过的手机上覆盖安装。不要卸载，卸载会清掉这台手机上的账。安装包不进 Git，只挂在 Release 上。
+已发布的调试包挂在 [Releases](https://github.com/wisdom-km/loaf-ledger/releases/tag/v0.2.48)，文件名 `loaf-ledger.apk`。当前发布是 v0.2.48（versionCode 50），14,882,056 字节，sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`。在已经装过的手机上覆盖安装。不要卸载，卸载会清掉这台手机上的账。安装包不进 Git。多日后台锁屏响铃压测、完整跨机换机恢复和火山引擎实呼未核实。
 
-2026-12-16 店主在真机用过 0.2.44，觉得没有问题。同一天又拍下了 0.2.45 的在架、分类抽屉、小期改名、月历和测试闹钟，图在下面。卡片折叠和历史抽屉这几张里没有打开。多日后台锁屏响铃压测、完整跨机恢复和火山引擎实呼仍待专项核实。
+2026-12-16 店主在真机用过 0.2.44，觉得没有问题。同一天又拍下了 0.2.45 的在架、分类抽屉、小期改名、月历和测试闹钟，图在下面。那些图不是 0.2.46，也不是 0.2.47，也不是 0.2.48。卡片折叠和历史抽屉这几张里没有打开。0.2.48 的真机点击、大字号、软键盘、锁屏响铃、跨机恢复和火山引擎实呼未核实。
 
 ## 界面
 

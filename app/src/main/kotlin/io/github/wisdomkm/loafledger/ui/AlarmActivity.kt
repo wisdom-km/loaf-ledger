@@ -8,24 +8,26 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,9 +38,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.adapters.AlarmRingBus
@@ -54,6 +60,16 @@ class AlarmActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -69,7 +85,7 @@ class AlarmActivity : ComponentActivity() {
         setContent {
             val source by latestIntent
             LoafTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(Modifier.fillMaxSize(), color = LoafInk.Paper) {
                     AlarmPage(this, source)
                 }
             }
@@ -107,46 +123,93 @@ private fun AlarmPage(activity: AlarmActivity, source: Intent?) {
     }
     if (shown == null) return
     Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        Modifier
+            .fillMaxSize()
+            .background(LoafInk.Paper)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             if (shown.testOnly) "留期 · 测试闹钟" else "留期 · 到期提醒",
-            style = MaterialTheme.typography.headlineMedium,
+            color = LoafInk.InkMuted,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Text(clock, fontSize = 64.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Text(
+            clock,
+            color = LoafInk.Ink,
+            fontSize = 64.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            style = TextStyle(fontSize = 64.sp, fontWeight = FontWeight.SemiBold).tabular(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(LoafInk.Card)
+                .border(1.dp, LoafInk.Hairline, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             shown.lines.forEach { line ->
-                Text(line, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    line,
+                    color = LoafInk.Ink,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
             }
         }
-        Button(
-            onClick = {
-                send(activity, AlarmRingService.ACTION_STOP, "known", shown)
-                activity.finish()
-            },
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFD44828),
-                contentColor = Color.White,
-            ),
-        ) {
-            Text("知道了（停止响铃）", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
-        if (shown.canSnooze) {
-            OutlinedButton(
-                onClick = {
-                    send(activity, AlarmRingService.ACTION_SNOOZE, "", shown)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(LoafInk.AlarmStop)
+                .clickable {
+                    send(activity, AlarmRingService.ACTION_STOP, "known", shown)
                     activity.finish()
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text("${shown.againMinutes}分钟后再响") }
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("知道了（停止响铃）", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (shown.canSnooze) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .border(1.dp, LoafInk.Hairline, RoundedCornerShape(999.dp))
+                    .clickable {
+                        send(activity, AlarmRingService.ACTION_SNOOZE, "", shown)
+                        activity.finish()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${shown.againMinutes} 分钟后再响",
+                    color = LoafInk.Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
         if (!shown.testOnly) {
             TextButton(
                 onClick = { openLedger(activity, shown) },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) { Text("打开留期去下架") }
         }
     }

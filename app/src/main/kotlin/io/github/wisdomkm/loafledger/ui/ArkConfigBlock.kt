@@ -65,16 +65,16 @@ internal fun ArkBlock(
                 modifier = Modifier.padding(top = 2.dp),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LoafInk.InkMuted,
             )
         }
         if (savedMark) {
-            Text("已保存", modifier = Modifier.padding(end = 8.dp), color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            Text("已保存", modifier = Modifier.padding(end = 8.dp), color = LoafInk.CrustPrimary, fontSize = 13.sp)
         }
         Text(
             if (formOpen) "收起 ▴" else "编辑 ▾",
             fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = LoafInk.InkMuted,
         )
     }
     if (!formOpen) return
@@ -88,7 +88,7 @@ internal fun ArkBlock(
             "从控制台复制。套餐地址带 /api/plan/v3 。",
             fontSize = 12.sp,
             lineHeight = 16.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = LoafInk.InkMuted,
         )
         CompactField(
             value = key,
@@ -99,7 +99,7 @@ internal fun ArkBlock(
                 Text(
                     if (showKey) "隐藏" else "显示",
                     modifier = Modifier.padding(end = 12.dp).clickable(onClick = onShowKey),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = LoafInk.CrustPrimary,
                     fontSize = 13.sp,
                 )
             },
@@ -119,7 +119,7 @@ internal fun ArkBlock(
                 ) { Text("保存", fontWeight = FontWeight.SemiBold) }
             }
         }
-        if (justSaved) Text("已保存", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        if (justSaved) Text("已保存", color = LoafInk.CrustPrimary, fontSize = 13.sp)
         if (testNote.isNotBlank()) Text(testNote, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
@@ -142,9 +142,9 @@ private fun CompactField(
         visualTransformation = visual,
         trailingIcon = trailing,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = LoafInk.CrustPrimary,
             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            cursorColor = MaterialTheme.colorScheme.primary,
+            cursorColor = LoafInk.CrustPrimary,
         ),
     )
 }
