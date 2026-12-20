@@ -26,6 +26,10 @@ object ShelfKinds {
             "炖梨", "梨汁", "雪梨", "奶茶", "酸奶", "牛奶", "纯奶", "鲜奶", "豆奶", "豆浆", "果汁", "饮料",
             "可乐", "雪碧", "汽水", "苏打水", "矿泉水", "纯净水", "气泡水", "凉茶", "茶", "咖啡", "拿铁",
             "椰汁", "椰奶", "啤酒", "米酒", "乳", "饮",
+            "杏仁露", "核桃露", "椰露", "果露", "椰子水", "植物蛋白", "山泉", "矿泉", "饮用水", "苏打",
+            "乳酸菌", "养乐多", "燕麦奶", "酸酸乳", "果茶", "柠檬茶", "冰红茶", "乌龙茶", "绿茶", "红茶",
+            "阿萨姆", "红牛", "脉动", "特饮", "王老吉", "加多宝", "元气森林", "农夫山泉", "怡宝", "百岁山",
+            "维他", "旺仔", "六个核桃", "露露",
         ),
         "零食饼干" to listOf(
             "饼干", "薯片", "瓜子", "坚果", "花生", "糖", "巧克力", "果冻", "布丁", "辣条", "豆干", "肉脯",
@@ -41,19 +45,36 @@ object ShelfKinds {
         ),
         "日化百货" to listOf(
             "纸巾", "抽纸", "卷纸", "湿巾", "洗发", "沐浴", "牙膏", "牙刷", "香皂", "肥皂", "洗衣液", "洗衣粉",
-            "洗洁精", "清洁", "卫生巾", "电池", "垃圾袋", "日用",
+            "洗洁精", "清洁", "卫生巾", "电池", "垃圾袋", "日用", "沐浴露", "花露水", "护发素", "洗手液",
         ),
     )
 
     private val cutWords: List<String> = rules.flatMap { it.second }.distinct()
+    private val paren = Regex("[（(][^）)]*[）)]")
 
-    fun kind(name: String): String {
+    fun kind(name: String, overrides: Map<String, String> = emptyMap()): String {
+        val chosen = overrides[NameText.normalize(name)]
+        if (chosen != null && chosen in ALL_CATEGORIES) return chosen
+        return autoKind(name)
+    }
+
+    /** Keyword result only. The screen uses this to show 「自动」 and to undo a manual pick. */
+    fun autoKind(name: String): String {
+        val base = name.replace(paren, "").trim()
+        if (base.isNotEmpty()) {
+            val fromBase = matchKind(base)
+            if (fromBase != "其他") return fromBase
+        }
+        return matchKind(name)
+    }
+
+    private fun matchKind(text: String): String {
         var best = "其他"
         var bestLen = 0
         var bestOrder = Int.MAX_VALUE
         rules.forEachIndexed { order, (category, words) ->
             for (word in words) {
-                if (!name.contains(word)) continue
+                if (!text.contains(word)) continue
                 if (word.length > bestLen || (word.length == bestLen && order < bestOrder)) {
                     best = category
                     bestLen = word.length
@@ -79,12 +100,14 @@ object ShelfKinds {
         return best
     }
 
-    fun kindChips(rows: List<StoredBatch>): List<ShelfChip> = chips(rows) { kind(it.productName) }
+    fun kindChips(rows: List<StoredBatch>, overrides: Map<String, String> = emptyMap()): List<ShelfChip> {
+        return chips(rows) { kind(it.productName, overrides) }
+    }
 
     /** Every category, in [ALL_CATEGORIES] order. Empty ones stay, with sku and pieces at 0. */
-    fun categoryGrid(rows: List<StoredBatch>): List<ShelfChip> {
+    fun categoryGrid(rows: List<StoredBatch>, overrides: Map<String, String> = emptyMap()): List<ShelfChip> {
         val onShelf = rows.filter { it.status == ShelfStatus.ON_SHELF }
-        val grouped = onShelf.groupBy { kind(it.productName) }
+        val grouped = onShelf.groupBy { kind(it.productName, overrides) }
         return ALL_CATEGORIES.map { category ->
             val list = grouped[category].orEmpty()
             ShelfChip(

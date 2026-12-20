@@ -69,6 +69,7 @@ class LedgerFiles(
                 if (photo.isFile && photo.name in needed) putPackedPhoto(zip, photo, requestId)
             }
             putFile(zip, "pull-reasons.json", File(filesDir, "pull-reasons.json"))
+            putFile(zip, "product-kinds.json", File(filesDir, "product-kinds.json"))
         }
         log(
             LogLevel.INFO,
@@ -109,7 +110,8 @@ class LedgerFiles(
                     copyPhotos(file)
                     store.rebasePhotos(photos.absolutePath)
                     store.checkpoint()
-                    applyPullReasons(file, requestId)
+                    applySidecarJson(file, "pull-reasons.json", requestId, "pull_reason_failed")
+                    applySidecarJson(file, "product-kinds.json", requestId, "product_kind_failed")
                 } finally {
                     if (extracted.absolutePath != file.absolutePath && extracted.absolutePath != database.absolutePath) {
                         extracted.delete()
@@ -147,23 +149,23 @@ class LedgerFiles(
         File(database.path + "-shm").delete()
     }
 
-    private fun applyPullReasons(source: File, requestId: String) {
+    private fun applySidecarJson(source: File, filename: String, requestId: String, event: String) {
         if (!zipHeader(source)) return
         try {
             ZipFile(source).use { zip ->
-                val entry = zip.getEntry("pull-reasons.json") ?: return
+                val entry = zip.getEntry(filename) ?: return
                 if (entry.isDirectory) return
-                if (!filesDir.isDirectory && !filesDir.mkdirs()) error("PullReasonDir")
-                val tmp = File(filesDir, "pull-reasons.json.tmp")
+                if (!filesDir.isDirectory && !filesDir.mkdirs()) error("SidecarDir")
+                val tmp = File(filesDir, "$filename.tmp")
                 zip.getInputStream(entry).use { input ->
                     tmp.outputStream().use { output -> input.copyTo(output) }
                 }
-                val dest = File(filesDir, "pull-reasons.json")
-                if (dest.exists() && !dest.delete()) error("PullReasonReplace")
-                if (!tmp.renameTo(dest)) error("PullReasonReplace")
+                val dest = File(filesDir, filename)
+                if (dest.exists() && !dest.delete()) error("SidecarReplace")
+                if (!tmp.renameTo(dest)) error("SidecarReplace")
             }
         } catch (error: Exception) {
-            log(LogLevel.ERROR, "pull_reason_failed", requestId, mapOf("cause" to error.javaClass.simpleName))
+            log(LogLevel.ERROR, event, requestId, mapOf("cause" to error.javaClass.simpleName))
         }
     }
 

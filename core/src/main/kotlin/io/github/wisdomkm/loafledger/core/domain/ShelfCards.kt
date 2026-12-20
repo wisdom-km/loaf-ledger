@@ -22,10 +22,28 @@ object ShelfCards {
         val onShelf = rows.filter { it.status == ShelfStatus.ON_SHELF }
         val listed = show.mapNotNull { id -> onShelf.firstOrNull { it.id == id } }.distinctBy { it.id }
         if (listed.isEmpty() && !allowFallback) return emptyList()
+        if (listed.isEmpty() && broadInventoryQuestion(question) && !namesProduct(question, onShelf)) {
+            if (byName(say, onShelf).size > 6) return emptyList()
+        }
         val chosen = if (listed.isNotEmpty()) listed else byName(say, onShelf)
         if (!allowFallback) return chosen.sortedWith(compareBy({ it.expiry }, { it.productName }))
         val narrowed = narrow(chosen, listed.isEmpty(), say, question, today, soonDays)
         return narrowed.sortedWith(compareBy({ it.expiry }, { it.productName }))
+    }
+
+    fun broadInventoryQuestion(question: String): Boolean {
+        val asks = listOf("总库存", "全部库存", "库存", "种类", "分类").any { question.contains(it) }
+        if (!asks) return false
+        val filtered = listOf("到期", "过期", "下架", "临期").any { question.contains(it) }
+        if (filtered) return false
+        if (isoDay.containsMatchIn(question) || monthDay.containsMatchIn(question)) return false
+        if (numberedDay.containsMatchIn(question) || daysLater.containsMatchIn(question)) return false
+        if (question.contains("以后")) return false
+        return true
+    }
+
+    private fun namesProduct(question: String, onShelf: List<StoredBatch>): Boolean {
+        return onShelf.any { it.productName.length >= 2 && question.contains(it.productName) }
     }
 
     private fun byName(say: String, onShelf: List<StoredBatch>): List<StoredBatch> {

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun ConfirmPage(model: LedgerModel, current: Screen.Confirm, modifier: Modifier) {
     val showBack by model.desk.showBack.collectAsState()
+    val kindOverrides by model.desk.productKinds.collectAsState()
     Box(modifier) {
         ConfirmScreen(
             namePhotoPath = current.namePhotoPath,
@@ -26,6 +27,9 @@ fun ConfirmPage(model: LedgerModel, current: Screen.Confirm, modifier: Modifier)
             barcode = current.barcode,
             barcodePhotoPath = current.barcodePhotoPath,
             merge = current.merge,
+            category = current.category,
+            kindOverrides = kindOverrides,
+            onCategory = { model.edit(category = it) },
             onName = { model.edit(name = it) },
             onExpiry = { model.edit(expiryText = it) },
             onQuantity = { model.edit(quantity = it) },
@@ -49,6 +53,7 @@ fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
     val message by model.message.collectAsState()
     val soonDays by model.soonDays.collectAsState()
     val showBack by model.desk.showBack.collectAsState()
+    val kindOverrides by model.desk.productKinds.collectAsState()
     Box(modifier) {
         DatesScreen(
             name = name,
@@ -65,6 +70,9 @@ fun DatesPage(model: LedgerModel, name: String, modifier: Modifier) {
             onAdd = { model.addOne(it.id, it.quantity) },
             onMinus = { model.minusOne(it.id, it.quantity) },
             soonDays = soonDays,
+            kindOverrides = kindOverrides,
+            onPickKind = { model.desk.setProductKind(name, it) },
+            onResetKind = { model.desk.clearProductKind(name) },
             showBack = showBack,
             onBack = { model.goBack() },
         )
@@ -194,6 +202,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
             val capture by model.capture.collectAsState()
             val removed by model.removed.collectAsState()
             val reasons by model.desk.pullReasons.collectAsState()
+            val kindOverrides by model.desk.productKinds.collectAsState()
             ShelfScreen(
                 batches = batches,
                 soonDays = soonDays,
@@ -211,6 +220,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 onRemind = model::openRemind,
                 removed = removed,
                 reasons = reasons,
+                kindOverrides = kindOverrides,
                 onClearRemoved = model::clearRemoved,
                 onRestore = model::restoreRemoved,
                 capture = capture,
@@ -240,11 +250,14 @@ fun MainPlace(model: LedgerModel, place: Place) {
             val activeSessionId by model.activeSessionId.collectAsState()
             val busy by model.busy.collectAsState()
             val palette by model.palette.collectAsState()
+            val chatDraft by model.chatDraft.collectAsState()
             AssistantScreen(
                 lines = chat,
                 sessions = sessions,
                 activeSessionId = activeSessionId,
                 busy = busy,
+                draft = chatDraft,
+                onDraft = model::setChatDraft,
                 onAsk = model::ask,
                 onToggleThought = model::toggleThought,
                 onNewSession = model::newSession,

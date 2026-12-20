@@ -8,6 +8,7 @@ import io.github.wisdomkm.loafledger.adapters.LedgerFiles
 import io.github.wisdomkm.loafledger.adapters.PhoneLogs
 import io.github.wisdomkm.loafledger.adapters.PhotoFiles
 import io.github.wisdomkm.loafledger.adapters.PhotoPlaces
+import io.github.wisdomkm.loafledger.adapters.ProductKindFile
 import io.github.wisdomkm.loafledger.adapters.PullReasonFile
 import io.github.wisdomkm.loafledger.adapters.SettingsStore
 import io.github.wisdomkm.loafledger.adapters.ShopAlarms
@@ -34,6 +35,7 @@ class AppGraph(context: Context) {
     val settings = SettingsStore(context, logger)
     val chats = ChatStore(context.filesDir, logger)
     val pulls = PullReasonFile(context.filesDir, logger)
+    val kinds = ProductKindFile(context.filesDir, logger)
     val stockIn = StockIn(
         store = store,
         newId = { UUID.randomUUID().toString() },

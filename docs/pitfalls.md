@@ -1,19 +1,26 @@
 # 留期实战避坑与排障手册
 
-This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.33 through 0.2.53. It is for the shop owner looking back, and for pasting to an AI as background. Each entry has what the phone showed, the term to search, why the code did that, and the file that now holds the fix. No long code. The rest of this file is Chinese.
+This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.33 through 0.2.57. It is for the shop owner looking back, and for pasting to an AI as background. Each entry has what the phone showed, the term to search, why the code did that, and the file that now holds the fix. No long code. The rest of this file is Chinese.
 
-范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前已发布版本是 GitHub Release v0.2.53（versionCode 55）。本手册不改业务代码，也不升版本。
+范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前发布是 GitHub Release v0.2.57（versionCode 59）。新项目开工前的勾选清单在 `docs/new-project-checklist.md`。
 
 冲突时仍以用户当场的明确指示、`RULES.md`、`ARCHITECTURE.md`、`PRD.md` 为准。这篇只帮助把现象说准确。
 
 ## 哪些已经在真机上看过
 
-2026-12-20，店主在 OPPO 上覆盖安装并手测 0.2.49～0.2.53，对下面四件事满意：
+2026-12-20，店主在 OPPO 上覆盖安装并手测。0.2.49～0.2.53 对下面四件事满意：
 
 - 小期回答速度与稳定性
 - 发送后自动收起键盘，以及发送后立刻滚到底
 - 统一 16dp 气泡和气泡里的思考区
 - `.loaf` 瘦身后的分享
+
+同一天又看过 0.2.54～0.2.57，下面这些通过：
+
+- 0.2.54 月历浅底色块、同色数字和胶囊图例
+- 0.2.55 小期草稿离开页面还在，整句「好」「谢谢」秒回
+- 0.2.56 回答里的真粗体、有序列表和提示条，大约 1.3～3 秒出字
+- 0.2.57 「纯珍杏仁露」自动归到饮品乳品，详情和入库可以手动改分类
 
 下面这些仍写「未核实」，不要在对话里改成已经通过：
 
@@ -21,7 +28,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - 完整的两台手机换机恢复演练。瘦身分享满意，不等于做过整库换上的演练
 - 瘦身之后那份压缩包的字节数。店主说过改之前有一份大约 142 MB 传不动；这个数没有在仓库里复测成发布包体积
 - 手机上从数据库版本 1 升到 5，以及覆盖装回更旧的包。方案写在 `SqliteSchema.kt`，单独真机验过没有
-- 2026-12-16 的截图仍是 0.2.45。0.2.48 当时记下的真机点击、大字号、锁屏响铃、跨机恢复和火山引擎实呼，除了上面四条后来手测覆盖到的，其余仍按「未核实」
+- 2026-12-16 的截图仍是 0.2.45。0.2.48 当时记下的真机点击、大字号、锁屏响铃、跨机恢复和火山引擎实呼，除了上面后来手测覆盖到的，其余仍按「未核实」
 
 ## 一条问题怎么写
 
@@ -47,6 +54,8 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **专业术语**：窗口插入区（`WindowInsets`）动画时序竞态（Animation Race）；脚手架（`Scaffold`）底栏显隐导致可视高度（Viewport Height）重测量延迟；派生状态（`derivedStateOf`）；末尾锚点（Bottom Sentinel）。
 - **根因**：发送时键盘高度和底栏显隐都在变。列表若只在消息条数变化时滚一次，会滚在旧的可视高度上，新气泡停在输入框后面。等插入区动画结束，高度才重新量出来。
 - **标准解法与本项目落点**：用 `derivedStateOf` 盯 `listState.layoutInfo.viewportSize.height`，同时读实时的 `WindowInsets.ime` 底部像素。消息变长、会话切换、贴着底部，或键盘与底栏改变可视高度时，滚到列表末尾的锚点项。店主正在用手指翻历史时不滚。落点：`AssistantScreen.kt`、`MainActivity.kt`。2026-12-20 的手测确认了发送后的瞬时滚底。
+
+<img src="diagrams/insets-scroll-race.svg" width="720" alt="发送后键盘动画、底栏显隐，以及滚到末尾锚点的链路">
 
 ### 自动滚底把刚弹出的键盘顶掉
 
@@ -95,7 +104,44 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：月历上已过期、到期、提醒三颗圆点都偏红棕橙，扫一眼分不清哪天是提醒。
 - **专业术语**：高区分度语义配色（Semantic Color）；徽章文字对比度与圆点颜色解耦。
 - **根因**：三种状态共用相近的暖色时，色相差太小。若再把徽章上的文字改成同一种颜色，字和底的对比也会一起变。
-- **标准解法与本项目落点**：已过期用 `CalOverdue`（红），到期用 `CalExpiry`（橙），提醒用 `CalRemind`（墨水蓝）。徽章上的倒计时文字仍按原来的文字色，不跟着圆点改。落点：`Theme.kt`、`CalendarGrid.kt`。
+- **标准解法与本项目落点**：已过期用 `CalOverdue`（红），到期用 `CalExpiry`（橙），提醒用 `CalRemind`（墨水蓝）。徽章上的倒计时文字仍按原来的文字色，不跟着圆点改。落点：`Theme.kt`、`CalendarGrid.kt`。三色圆点之后，格子仍然不够直观，见下一条。
+
+### 月历只有 6dp 小圆点，扫一天分不清
+
+- **现象**：0.2.53 的月历已经分成红、橙、蓝三颗圆点，点只有 6dp。一个月扫下来，仍要凑近才知道哪天过期、哪天该下架、哪天只是提醒。
+- **专业术语**：Apple HIG 语义色（Semantic Color）；浅底色块（Wash）；同色粗字；胶囊图例（Legend Capsule）。
+- **根因**：颜色分开了，面积还是一颗小点。状态没有占住格子，图例也不在同一套浅底上，扫视时接不住。
+- **标准解法与本项目落点**：格子用对应浅底，数字用同色粗体，底下仍留高饱和圆点。优先级是已过期，然后到期，然后提醒。图例改成同色浅底胶囊。今天仍是焦糖实心圆。今天没有到期货时，跳转提示用浅橙胶囊。徽章文字色不改。落点：`Theme.kt`、`CalendarGrid.kt`、`CalendarScreen.kt`。2026-12-20 店主在 OPPO 上看过这套浅底月历。
+
+| 优化前 | 优化后 |
+| --- | --- |
+| <img src="screenshots/pitfalls/calendar-before-0253.jpg" width="260" alt="旧月历，日期下只有很小的圆点"> | <img src="screenshots/pitfalls/calendar-after-0254.jpg" width="260" alt="新月历，浅底色块和胶囊图例"> |
+
+<img src="diagrams/apple-palette-spec.svg" width="720" alt="纸色、白卡、主棕，以及已过期、到期、提醒的浅底和主色。下方对比中文 SemiBold 与 Bold">
+
+### 中文 SemiBold 看不出粗，多种商品挤在一行
+
+- **现象**：盘点回答里的大类名设了半粗，在 ColorOS 上几乎和正文一样。十一种货写在同一行，巧克力味面包被分进零食。店主要来回找，读不完。
+- **专业术语**：字重（`FontWeight.SemiBold` 600 与 `Bold` 700）；排版引擎（Reply Layout）；逐行摘要（One Product Per Line）。
+- **根因**：国产中文字体里 600 和 400 的笔画差距很小，当强调等于没强调。摘要若把同一大类的品名用分号串成一行，种数一多就成墙。括号里的口味词还会抢走主分类，见后面的分类一条。
+- **标准解法与本项目落点**：气泡里的强调用 `FontWeight.Bold`。排版从第一版就认标题、无序列表、有序列表、提示条和分隔线，用通用规则加少量示例，不靠一句死模板。分类明细一种一行。落点：`ReplyFormat.kt`、`ReplyText.kt`、`ShelfDigest.kt`、`ShelfPrompt.kt`。2026-12-20 店主看过真粗体、有序列表和暖杏提示条，回答大约 1.3～3 秒出来。
+
+| 优化前 | 优化后 |
+| --- | --- |
+| <img src="screenshots/pitfalls/chat-crammed-mid-0255.jpg" width="260" alt="多种商品挤在一行，半粗看不出"> | <img src="screenshots/pitfalls/chat-structured-after-0256.jpg" width="260" alt="有序步骤、真粗体和提示条"> |
+
+同一套排版的另一问。左边是手机上的逐行清单，右边是读的时候先看哪一层。
+
+| 逐行清单 | 先看哪一层 |
+| --- | --- |
+| <img src="screenshots/pitfalls/chat-bullets-after-0256.jpg" width="260" alt="逐行清单、真粗体、提示条和三张卡片"> | 一种一行。粗体是标题，暖杏条是提示，卡片是可点的批次。 |
+
+### 切到底栏「在架」，没发出的字没了
+
+- **现象**：小期里打了一半，切到在架去对品名，再回来输入框是空的。
+- **专业术语**：状态提升（State Hoisting）；组合函数销毁局部记忆（`when (place)` 丢掉 `remember`）。
+- **根因**：草稿写在小期页面自己的 `remember` 里。底栏一切，这个组合函数离开组合，局部状态一起丢掉。
+- **标准解法与本项目落点**：未发送文字放在 `ChatFlow` 的 `StateFlow`。离开小期、点进商品、打开设置或历史再回来都还在。只有真正发出才清空。落点：`ChatFlow.kt`、`LedgerModel.kt`、`ShopPages.kt`。2026-12-20 店主看过草稿还在，以及整句确认的秒回。
 
 ## 二、大模型（LLM）与思考模式（Reasoning Model）集成
 
@@ -118,7 +164,20 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：问在架有多少种时，模型把每一批都说成一种。回答慢，数字也对不上架上的实际种数。
 - **专业术语**：算术幻觉（Arithmetic Hallucination）；脏历史上下文污染（Context Pollution）。
 - **根因**：让模型自己数批次，它会把行数当成种数。历史里的失败句和上次截断的 JSON 再送回去，会把这一问的上下文带偏。
-- **标准解法与本项目落点**：种数、批数、个数、到期分组和按品名合计由 `core` 先算好，写进提示词。落点：`ShelfDigest.kt`、`ShelfPrompt.kt`。历史里「这次没有答上来」「这一问没有回来」「先到右上角的设置」以及未闭合的 `{"say"` 不再送回模型。
+- **标准解法与本项目落点**：种数、批数、个数、到期分组和按品名合计由 `core` 先算好，写进提示词。落点：`ShelfDigest.kt`、`ShelfPrompt.kt`。历史里「这次没有答上来」「这一问没有回来」「先到右上角的设置」以及未闭合的 `{"say"` 不再送回模型。整句确认和盘点漏大类，见下一条。
+
+### 回一声「好」也要等 8 秒，盘点还漏了大类
+
+- **现象**：只回「好」，思考约 8 秒，思维链大约 1611 字，气泡才落下一个字。另一问盘点只给一行总数，不写每种是什么。确认句也被规则卡住，转了半天不像人话。
+- **专业术语**：工作流先于代理（Workflows before Agents）；零意图快通道（Fast Path）；前缀缓存（Prefix Cache）；XML 分节隔离。OpenAI、Anthropic、Gemini、DeepSeek 的对话应用都把确定性步骤留在代码里。
+- **根因**：确认句没有本地短路，模型把额度花在思维链上。种数和大类让模型现数，就会漏行、把批数说成种数。系统说明和当天货架混在一条提示里，前缀缓存用不满，指令也容易被数据带跑。
+- **标准解法与本项目落点**：整句「好」「收到」「谢谢」在 `ChatQuickReply.kt` 本地秒回，句子里多了别的意思仍走模型。在架页和小期共用 `ShelfDigest.kt` 的预计算。`ShelfPrompt.kt` 的系统说明保持静态，货架、历史和问题放进动态 XML，请求体在 `ArkTalkBody.kt`。思考烧空只对这一问关掉思考再试一次，不永久拉黑模型。半截 JSON 只展示已经写出的正文。落点还有 `ArkLabelReader.kt`、`ReplyFormat.kt`。2026-12-20 的手测包含确认词秒回，以及大约 1.3～3 秒的结构化回答。下面两张是改之前的手机画面。
+
+| 确认句想了很久 | 盘点只有一行总数 |
+| --- | --- |
+| <img src="screenshots/pitfalls/chat-slow-ack-0253.jpg" width="260" alt="思考约 8 秒后只回复好"> | <img src="screenshots/pitfalls/chat-inventory-before-0253.jpg" width="260" alt="盘点只给出一行总数"> |
+
+<img src="diagrams/llm-harness-pipeline.svg" width="720" alt="小期五段链路：快通道、预计算、静态系统说明、降级、排版">
 
 ### 查临期或下架时，卡片混进更晚的同品名
 
@@ -178,7 +237,9 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：导出的 zip 在 OPPO 或微信里被当成压缩包打开，只能预览，进不了留期。店主曾遇到一份大约 142 MB 的包发不出去。这个体积没有在仓库里复测。
 - **专业术语**：专属后缀 `.loaf`（内容仍是标准 ZIP，向后兼容旧的 `.zip` 和本机 `.db`，识别仍看文件头）；`FileProvider`；`ACTION_SEND` 分享；`ACTION_VIEW` / `ACTION_SEND` 接收；`singleTop` 与 `onNewIntent`。
 - **根因**：系统按后缀把 `.zip` 交给解压预览。包里若塞进全部历史原图，体积会大到微信传不动。分享用的临时文件若在对方还没读完时就删掉，对方打开的是空文件。
-- **标准解法与本项目落点**：导出文件名是 `loaf-ledger-日期.loaf`。设置里可以分享到微信或文件传输助手，也可以另存到本机。分享用的临时文件留到下一次分享前再清。另一台手机点开后，留期预览在架批次数，确认才换上。活动是 `singleTop`，已在前台时走 `onNewIntent`。清单里的接收入口写在 `AndroidManifest.xml`。落点还有 `LedgerBackupCard.kt`、`IncomingBackup.kt`、`LedgerFiles.kt`。包里只有仍被批次引用的照片、数据库和已有的 `pull-reasons.json`。不含 `files/chats/sessions.json`，不含 DataStore 里的火山引擎密钥。单张超过 512 KB 的，只把写进压缩包的那一份按长边 1600、JPEG 质量 82 重压；解码失败就改写磁盘上的原字节，并记 `ledger_photo_fallback`（只记异常类名）。本机 `files/photos/` 不删也不改。压缩级别是 `Deflater.BEST_SPEED`。读取和恢复各有不能点掉的进度句，拷贝缓冲 64 KB。下架原因写回失败只记 `pull_reason_failed`，不回滚已经换上的账本。2026-12-20 确认了瘦身分享。完整换机演练和瘦身之后的字节数仍未核实。
+- **标准解法与本项目落点**：导出文件名是 `loaf-ledger-日期.loaf`。设置里可以分享到微信或文件传输助手，也可以另存到本机。分享用的临时文件留到下一次分享前再清。另一台手机点开后，留期预览在架批次数，确认才换上。活动是 `singleTop`，已在前台时走 `onNewIntent`。清单里的接收入口写在 `AndroidManifest.xml`。落点还有 `LedgerBackupCard.kt`、`IncomingBackup.kt`、`LedgerFiles.kt`。包里只有仍被批次引用的照片、数据库和已有的 `pull-reasons.json`。不含 `files/chats/sessions.json`，不含 DataStore 里的火山引擎密钥。单张超过 512 KB 的，只把写进压缩包的那一份按长边 1600、JPEG 质量 82 重压；解码失败就改写磁盘上的原字节，并记 `ledger_photo_fallback`（只记异常类名）。本机 `files/photos/` 不删也不改。压缩级别是 `Deflater.BEST_SPEED`。读取和恢复各有不能点掉的进度句，拷贝缓冲 64 KB。下架原因写回失败只记 `pull_reason_failed`，不回滚已经换上的账本。2026-12-20 确认了瘦身分享。完整换机演练和瘦身之后的字节数仍未核实。0.2.57 起，包里在 `pull-reasons.json` 旁边可以再带 `product-kinds.json`。文件不存在就跳过，旧包没有这一项时不删本机那份。
+
+<img src="diagrams/backup-slim-flow.svg" width="720" alt="打包引用照片和旁路 JSON，恢复前快照、互斥锁和路径重定">
 
 ## 五、性能优化与图片处理
 
@@ -188,6 +249,15 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **专业术语**：EXIF 方向旋正；主图与缩略图双轨；最近最少使用缓存（LRU）；条码解码快路径；月历一次遍历后的当天快照（查当天是 O(1)）；品牌前缀索引。
 - **根因**：按相机原始像素整图解码，又在主线程上等品名识别结束，入库就会卡住。月历若每天都重扫全部批次，滑动月份会重复做同一份工作。品牌若两两比较品名，商品一多就会慢。
 - **标准解法与本项目落点**：入库主图长边不超过 1600、JPEG 质量 82，同名再写一张长边不超过 256 的缩略图。方向在 `PhotoFiles.kt` 读取，旋转在 `PhotoBitmap.kt`。列表优先读缩略图，缓存是 LRU。落点：`PhotoThumb.kt`。条码先按长边 960 解，解不出再按 1600。落点：`BarcodeImage.kt`。正面品名在后台认，界面先去拍日期，两路都回来再进核对页。落点：`CaptureFlow.kt`。月历一次遍历建成按天的表。落点：`MonthBoard.kt`。品牌用共享前缀索引，同一个名字单独出现不算品牌。落点：`ShelfKinds.kt`。打进 `.loaf` 的重压只影响压缩包里的那一份，不改本机原图，见第四节。
+
+### 括号口味抢走分类，杏仁露掉进「其他」
+
+- **现象**：「桃李巧乐角面包（巧克力味）」被分进零食。货架上的「纯珍杏仁露」进了「其他」，商品详情里也没有地方改这一品名的大类。
+- **专业术语**：关键词最长匹配（Longest Keyword Match）；去括号后再匹配；手动覆盖（Manual Override）；零迁移旁路文件（Sidecar JSON）。
+- **根因**：括号里的「巧克力」比「面包」更像零食关键词，主品名被口味抢走。词库盖不住每一种瓶装饮。只靠自动分类，店主无法纠正，在架筛选和小期统计会一起错。
+- **标准解法与本项目落点**：`ShelfKinds.kt` 先去掉括号里的口味，再用原名兜底；饮品词补上杏仁露、农夫山泉、养乐多等，沐浴露、花露水、护发素、洗手液仍留在日化。自动结果不够时，详情页和核对入库页同一张 `ProductKindSheet.kt`，点一下就生效。覆盖写在 `files/product-kinds.json`（`ProductKindFile.kt`），不升数据库版本。在架、小期和 `.loaf` 读同一份。改名时键跟着走。小期改名之后 `LedgerModel.refresh` 会重新加载这份缓存。点「恢复自动」才去掉覆盖。2026-12-20 店主看过「纯珍杏仁露」归到饮品，以及手动改分类。下图是改之前，它还在「其他」里。
+
+<img src="screenshots/pitfalls/category-other-before-0257.jpg" width="260" alt="纯珍杏仁露被分在其他，没有改分类的入口">
 
 ## 六、工程纪律、可观测性与 Vibe Coding 防翻车
 
@@ -211,14 +281,14 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 
 1. 留下现场：截图，加上从哪个页面、点了什么、看到哪句原文。软键盘、抽屉和闹钟要记下锁屏是否亮着、字号是否放大。
 2. 设置页导出日志。用气泡或提示里的编号搜 `request_id`。看停在 `agent_empty`、`agent_failed`、`agent_retry`、`ledger_backup_failed` 还是 `reminder_failed`。日志里不应出现密钥、正文、思维链、品名和条码。
-3. 用本文的术语给现象起名，并点出对应的源码文件。先对照 `CHANGELOG.md` 里 0.2.33～0.2.53 是否已经修过同一件事。
+3. 用本文的术语给现象起名，并点出对应的源码文件。先对照 `CHANGELOG.md` 里 0.2.33～0.2.57 是否已经修过同一件事。
 4. 让 AI 先写出日志里的证据和根因假设，再改代码。修过的行为要补一条回归测试。没有日志时，先补那条日志，再修。
 5. 覆盖安装到真机上看一遍，确认旧账本还在。通过后再走功能分支、PR、等 `core` 通过、合入 `main`。不要直接推 `main`。不要把 `apk/loaf-ledger.apk` 和 `gradle/gradle-daemon-jvm.properties` 放进提交。
 
 可复制给 AI 的提问：
 
 ```text
-留期（loaf-ledger，已发布 v0.2.53）遇到一个问题。请先读 AGENTS.md、docs/pitfalls.md 里对应的那一条、以及 CHANGELOG.md 的 0.2.33～0.2.53。不要先改代码。
+留期（loaf-ledger，已发布 v0.2.57）遇到一个问题。请先读 AGENTS.md、docs/pitfalls.md 里对应的那一条、以及 CHANGELOG.md 的 0.2.33～0.2.57。不要先改代码。
 
 现象（手机上看到的原文）：
 操作步骤：
@@ -242,3 +312,4 @@ request_id：
 | 分层、端口、日志事件表 | `ARCHITECTURE.md` |
 | 每一版改了什么 | `CHANGELOG.md` |
 | 这次为什么会错、下次怎么说 | 本文件 |
+| 新项目开工前先对哪几条 | `docs/new-project-checklist.md` |

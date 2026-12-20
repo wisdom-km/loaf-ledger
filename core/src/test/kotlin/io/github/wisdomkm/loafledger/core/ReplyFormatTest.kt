@@ -72,4 +72,57 @@ class ReplyFormatTest {
         assertEquals(ReplyBlock.Spacer, blocks[1])
         assertTrue(blocks[2] is ReplyBlock.Paragraph)
     }
+
+    @Test
+    fun numberedLinesKeepTheIndexAndTheBoldName() {
+        val blocks = ReplyFormat.parse("1. 先处理 **桃李酵母面包**\n2、再盘点库存")
+        val first = blocks[0] as ReplyBlock.Numbered
+        val second = blocks[1] as ReplyBlock.Numbered
+        assertEquals("1", first.number)
+        assertEquals(ReplySpan("先处理 ", false), first.spans[0])
+        assertEquals(ReplySpan("桃李酵母面包", true), first.spans[1])
+        assertEquals("2", second.number)
+        assertEquals(listOf(ReplySpan("再盘点库存", false)), second.spans)
+    }
+
+    @Test
+    fun aDecimalAtTheStartStaysAParagraph() {
+        val block = ReplyFormat.parse("12.21 有 2 个到期").single()
+        assertTrue(block is ReplyBlock.Paragraph)
+    }
+
+    @Test
+    fun aChineseMarkAndASpacedDotStayNumbered() {
+        val chinese = ReplyFormat.parse("1、先下架").single() as ReplyBlock.Numbered
+        val dotted = ReplyFormat.parse("1. 先下架").single() as ReplyBlock.Numbered
+        assertEquals("1", chinese.number)
+        assertEquals(listOf(ReplySpan("先下架", false)), chinese.spans)
+        assertEquals("1", dotted.number)
+        assertEquals(listOf(ReplySpan("先下架", false)), dotted.spans)
+    }
+
+    @Test
+    fun aQuoteARuleAndAHashHeadingStayStructured() {
+        val quote = ReplyFormat.parse("> 今晚 21:00 有 **2 种** 要下架").single() as ReplyBlock.Quote
+        assertEquals(ReplySpan("今晚 21:00 有 ", false), quote.spans[0])
+        assertEquals(ReplySpan("2 种", true), quote.spans[1])
+        assertEquals(ReplyBlock.Divider, ReplyFormat.parse("---").single())
+        val heading = ReplyFormat.parse("### 烘焙面包（13种 · 32个）").single() as ReplyBlock.Heading
+        assertEquals(listOf(ReplySpan("烘焙面包（13种 · 32个）", false)), heading.spans)
+        assertFalse(heading.spans.any { it.text.contains("#") })
+    }
+
+    @Test
+    fun twoBoldPhrasesInOneLineStayAParagraph() {
+        val paragraph = ReplyFormat.parse("**桃李酵母面包** 1个，**明天到期**").single() as ReplyBlock.Paragraph
+        val bold = paragraph.spans.filter { it.bold }
+        assertEquals(listOf("桃李酵母面包", "明天到期"), bold.map { it.text })
+    }
+
+    @Test
+    fun repeatedBlankLinesCollapseToOneSpacer() {
+        val blocks = ReplyFormat.parse("上\n\n\n\n下")
+        assertEquals(3, blocks.size)
+        assertEquals(ReplyBlock.Spacer, blocks[1])
+    }
 }

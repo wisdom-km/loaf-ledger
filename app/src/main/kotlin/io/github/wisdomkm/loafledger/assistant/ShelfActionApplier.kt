@@ -94,7 +94,10 @@ class ShelfActionApplier(private val graph: AppGraph) {
             return
         }
         when (outcome) {
-            RenameOutcome.Saved -> notes += "已把${from}改名为${to}。"
+            RenameOutcome.Saved -> {
+                graph.kinds.rename(from, to)
+                notes += "已把${from}改名为${to}。"
+            }
             is RenameOutcome.Rejected -> {
                 failures += if (outcome.reason == RejectReason.BLANK_NAME) "请填写品名" else "这个品名已经不在架上。"
             }

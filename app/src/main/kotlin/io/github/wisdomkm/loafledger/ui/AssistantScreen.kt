@@ -71,6 +71,8 @@ fun AssistantScreen(
     sessions: List<ChatSession>,
     activeSessionId: String?,
     busy: Boolean,
+    draft: String,
+    onDraft: (String) -> Unit,
     onAsk: (String) -> Unit,
     onToggleThought: (Int) -> Unit,
     onNewSession: () -> Unit,
@@ -81,7 +83,6 @@ fun AssistantScreen(
     userBubble: String = "apricot",
     replyBubble: String = "card",
 ) {
-    var draft by remember { mutableStateOf("") }
     var showHistory by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -131,7 +132,7 @@ fun AssistantScreen(
     fun send() {
         val text = draft.trim()
         if (text.isEmpty() || busy) return
-        draft = ""
+        onDraft("")
         hideKeyboard()
         onAsk(text)
     }
@@ -199,7 +200,7 @@ fun AssistantScreen(
         Composer(
             draft = draft,
             busy = busy,
-            onDraft = { draft = it },
+            onDraft = onDraft,
             onSend = ::send,
         )
     }

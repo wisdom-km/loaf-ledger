@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -193,7 +192,19 @@ private fun DayDetail(
                 } else {
                     "${hint.monthValue}月${hint.dayOfMonth}日有${hintRows.size}个到期"
                 }
-                TextButton(onClick = { onJump(hint) }) { Text(label) }
+                Text(
+                    "$label  ›",
+                    color = LoafInk.CalExpiry,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(LoafInk.CalExpiryWash)
+                        .clickable { onJump(hint) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
             }
         } else if (!inMonth) {
             Text(
