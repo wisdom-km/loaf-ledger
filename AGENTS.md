@@ -30,6 +30,7 @@
 | 改火山引擎 | `ARCHITECTURE.md` 的端口，`app/.../adapters/ArkLabelReader.kt` |
 | 改日志 | `ARCHITECTURE.md` 日志节，`RULES.md` 的 L-01 起 |
 | 排查失败 | 先拿请求 ID 看日志，再读日志节 |
+| 排查线上问题 / 避免重复踩坑 | `docs/pitfalls.md` |
 | 合入 | `RULES.md` 的完成标准 |
 
 画面按本机 `D:\loaf-ledger-ui-stitch` 的 19 屏稿翻译成 Jetpack Compose（Material 3）。运行时不打包 `code.html`，不用 WebView，不请求 Tailwind、Google Fonts 或示例图。见 `docs/adr/0007-stitch-compose-translation.md`。ADR 0006 保留，只记录当时还没有稿件。

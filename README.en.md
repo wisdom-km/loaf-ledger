@@ -8,7 +8,7 @@ The owner keeps on-shelf goods on one phone. Stock-in starts with a barcode phot
 
 The license is MIT. The repository is public. The install package contains no key.
 
-The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.53/loaf-ledger.apk). How to use the app is in the [manual](docs/manual.md). The skills used on this project are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md).
+The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.53/loaf-ledger.apk). How to use the app is in the [manual](docs/manual.md). The skills used on this project are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md). Real-device pitfalls are in [Troubleshooting & Pitfalls](docs/pitfalls.md). That handbook is in Chinese.
 
 ```mermaid
 flowchart TD
@@ -129,4 +129,4 @@ The pay-as-you-go address `https://ark.cn-beijing.volces.com/api/v3` and the pla
 
 People changing the code start at `AGENTS.md`. The product is `PRD.md`, the structure is `ARCHITECTURE.md`, and the collaboration bans are `RULES.md`.
 
-How to use the app is in the [manual](docs/manual.md). The skills are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Those notes are in Chinese, with a short English abstract at the top.
+How to use the app is in the [manual](docs/manual.md). The skills are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Symptoms, terms, and the source files that hold each fix are in [Troubleshooting & Pitfalls](docs/pitfalls.md). Those notes are in Chinese, with a short English abstract at the top.
