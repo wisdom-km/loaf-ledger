@@ -50,9 +50,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-fun FormattedReplyBody(text: String, ink: Color) {
+fun FormattedReplyBody(text: String, ink: Color, topPadding: Dp = 10.dp) {
     val blocks = ReplyFormat.parse(text)
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, top = topPadding, bottom = 10.dp)) {
         blocks.forEachIndexed { index, block ->
             when (block) {
                 ReplyBlock.Spacer -> Spacer(Modifier.height(8.dp))

@@ -20,8 +20,8 @@ object ThinkGear {
 
     /** Room for the thought plus the final JSON. A short cap cuts the answer off. */
     fun tokens(stored: String): Int = when (stored(stored)) {
-        HIGH -> 4096
-        MID -> 2400
-        else -> 1600
+        HIGH -> 8192
+        MID -> 6144
+        else -> 4096
     }
 }

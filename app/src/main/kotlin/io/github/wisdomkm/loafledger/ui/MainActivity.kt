@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.ui
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -70,11 +71,15 @@ import android.content.Context
 import io.github.wisdomkm.loafledger.LoafApp
 import io.github.wisdomkm.loafledger.adapters.AlarmRingService
 import io.github.wisdomkm.loafledger.composition.AppGraph
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val incomingBackup = MutableStateFlow<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        takeIncoming(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -168,9 +173,25 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (ring != null) RingingBanner { openAlarm(context) }
+                    IncomingBackupHost(incomingBackup, model)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeIncoming(intent)
+    }
+
+    private fun takeIncoming(source: Intent) {
+        val uri = extractBackupUri(source) ?: return
+        incomingBackup.value = uri
+        source.action = null
+        source.data = null
+        source.removeExtra(Intent.EXTRA_STREAM)
+        setIntent(source)
     }
 
     /** Opens the system exact-alarm page at most once. Later visits use 设置. */

@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -29,7 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -75,12 +84,32 @@ fun AssistantScreen(
     var draft by remember { mutableStateOf("") }
     var showHistory by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    DisposableEffect(Unit) {
+        onDispose { keyboard?.hide() }
+    }
+    fun hideKeyboard() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val viewportHeight by remember { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val tail = lines.lastOrNull()
     val headId = lines.firstOrNull()?.id
     var seenSize by remember { mutableIntStateOf(0) }
     var seenHead by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(lines.size, headId, tail?.text?.length, tail?.thought?.length, imeOpen) {
+    val dragging by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(
+        lines.size,
+        headId,
+        tail?.text?.length,
+        tail?.thought?.length,
+        tail?.cards?.size,
+        tail?.live,
+        imeBottom,
+        viewportHeight,
+    ) {
         if (lines.isEmpty()) {
             seenSize = 0
             seenHead = null
@@ -88,15 +117,22 @@ fun AssistantScreen(
         }
         val grew = lines.size > seenSize
         val swapped = headId != seenHead
-        val nearBottom = !listState.canScrollForward
+        val tailVisible = listState.layoutInfo.visibleItemsInfo.any { it.index >= lines.lastIndex }
+        val nearBottom = !listState.canScrollForward || tailVisible
         seenSize = lines.size
         seenHead = headId
-        if (grew || swapped || nearBottom) listState.scrollToItem(lines.lastIndex)
+        if (!dragging && (grew || swapped || nearBottom)) {
+            listState.scrollToItem(lines.size)
+        }
+    }
+    LaunchedEffect(dragging) {
+        if (dragging) hideKeyboard()
     }
     fun send() {
         val text = draft.trim()
         if (text.isEmpty() || busy) return
         draft = ""
+        hideKeyboard()
         onAsk(text)
     }
     if (showHistory) {
@@ -122,18 +158,30 @@ fun AssistantScreen(
             .imePadding(),
     ) {
         AssistantBar(
-            onHistory = { showHistory = true },
-            onNewSession = onNewSession,
-            onSettings = onSettings,
+            onHistory = {
+                hideKeyboard()
+                showHistory = true
+            },
+            onNewSession = {
+                hideKeyboard()
+                onNewSession()
+            },
+            onSettings = {
+                hideKeyboard()
+                onSettings()
+            },
         )
         LazyColumn(
-            Modifier.weight(1f).padding(horizontal = 16.dp),
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 16.dp)
+                .pointerInput(Unit) { detectTapGestures(onTap = { hideKeyboard() }) },
             state = listState,
             contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (lines.isEmpty()) {
-                item { WelcomeCard(enabled = !busy, onAsk = onAsk) }
+                item { WelcomeCard(enabled = !busy, onAsk = { hideKeyboard(); onAsk(it) }) }
             }
             itemsIndexed(lines, key = { _, line -> line.id }) { index, line ->
                 ChatTurn(
@@ -143,6 +191,9 @@ fun AssistantScreen(
                     onToggleThought = { onToggleThought(index) },
                     onOpen = onOpen,
                 )
+            }
+            if (lines.isNotEmpty()) {
+                item(key = "chat-bottom-anchor") { Spacer(Modifier.height(1.dp)) }
             }
         }
         Composer(

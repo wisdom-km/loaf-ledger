@@ -1,5 +1,10 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,25 +30,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.ChatPalette
 
-val UserBubbleShape = RoundedCornerShape(
-    topStart = 18.dp,
-    topEnd = 18.dp,
-    bottomStart = 18.dp,
-    bottomEnd = 5.dp,
-)
+val UserBubbleShape = RoundedCornerShape(16.dp)
 
-val ReplyBubbleShape = RoundedCornerShape(
-    topStart = 18.dp,
-    topEnd = 18.dp,
-    bottomStart = 5.dp,
-    bottomEnd = 18.dp,
-)
+val ReplyBubbleShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun ChatTurn(
@@ -88,23 +90,35 @@ private fun ReplyBubble(
     val fill = if (ChatPalette.cleanReply(replyBubble) == "card") LoafInk.Card else paint.fill
     val showBody = line.text.isNotBlank()
     val showCards = !line.live && line.cards.isNotEmpty()
+    val hasThought = line.thought.isNotBlank()
+    val waiting = line.live && !hasThought && !showBody
+    val expandWidth = showCards || (line.thoughtOpen && hasThought)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ReplyHead(line, onToggleThought)
-        if (line.thoughtOpen && line.thought.isNotBlank()) ThoughtBody(line.thought)
-        if (showBody || showCards) {
+        ReplyHead()
+        if (waiting || hasThought || showBody || showCards) {
             Box(
-                Modifier.fillMaxWidth().padding(end = if (showCards) 24.dp else 40.dp),
+                Modifier.fillMaxWidth().padding(end = if (expandWidth) 24.dp else 40.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Surface(
-                    modifier = if (showCards) Modifier.fillMaxWidth() else Modifier.wrapContentWidth(),
+                    modifier = if (expandWidth) Modifier.fillMaxWidth() else Modifier.wrapContentWidth(),
                     shape = ReplyBubbleShape,
                     color = fill,
                     contentColor = paint.ink,
                     border = BorderStroke(0.5.dp, LoafInk.Hairline.copy(alpha = 0.7f)),
                 ) {
                     Column {
-                        if (showBody) FormattedReplyBody(line.text, paint.ink)
+                        if (waiting) WaitingLine()
+                        if (hasThought) {
+                            ThoughtBlock(line, fill, showBody, showCards, onToggleThought)
+                        }
+                        if (showBody) {
+                            FormattedReplyBody(
+                                line.text,
+                                paint.ink,
+                                topPadding = if (hasThought && !line.thoughtOpen) 6.dp else 10.dp,
+                            )
+                        }
                         if (showCards) CollapsibleGoodsCards(line.cards, onOpen)
                     }
                 }
@@ -114,7 +128,7 @@ private fun ReplyBubble(
 }
 
 @Composable
-private fun ReplyHead(line: ChatLine, onToggleThought: () -> Unit) {
+private fun ReplyHead() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -126,54 +140,136 @@ private fun ReplyHead(line: ChatLine, onToggleThought: () -> Unit) {
             Text("期", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
         Text("小期", color = LoafInk.InkMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        if (line.thought.isNotBlank()) {
-            Text(
-                thoughtLabel(line.thoughtOpen, line.thoughtSeconds, line.live),
-                color = LoafInk.InkMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .heightIn(min = 32.dp)
-                    .clickable(onClick = onToggleThought)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            )
-        } else if (line.live && line.text.isBlank()) {
+    }
+}
+
+@Composable
+private fun WaitingLine() {
+    Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(LoafInk.StepperFill.copy(alpha = 0.75f))
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+        ) {
             Text(
                 "思考中…",
                 color = LoafInk.InkMuted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.heightIn(min = 32.dp).padding(vertical = 4.dp),
             )
         }
     }
 }
 
 @Composable
-private fun ThoughtBody(text: String) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(text.length) {
-        scroll.scrollTo(scroll.maxValue)
-    }
-    Column(
+private fun ThoughtBlock(
+    line: ChatLine,
+    fill: Color,
+    showBody: Boolean,
+    showCards: Boolean,
+    onToggle: () -> Unit,
+) {
+    val open = line.thoughtOpen
+    Box(
         Modifier
-            .fillMaxWidth()
-            .heightIn(max = 160.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(LoafInk.StepperFill)
-            .verticalScroll(scroll)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .heightIn(min = 32.dp)
+            .clickable(onClick = onToggle)
+            .padding(
+                start = 14.dp,
+                end = 14.dp,
+                top = 10.dp,
+                bottom = if (showBody || showCards || open) 4.dp else 10.dp,
+            ),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text, color = LoafInk.InkMuted, fontSize = 13.sp, lineHeight = 18.sp)
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(LoafInk.StepperFill.copy(alpha = 0.75f))
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                thoughtCaption(line),
+                color = LoafInk.InkMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium).tabular(),
+            )
+            Text(
+                if (open) "▾" else "▸",
+                color = LoafInk.InkMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+    AnimatedVisibility(
+        visible = open,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        Column {
+            ThoughtPane(line.thought, fill, line.live)
+            if (showBody || showCards) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    thickness = 0.5.dp,
+                    color = LoafInk.Hairline.copy(alpha = 0.6f),
+                )
+            }
+        }
     }
 }
 
-private fun thoughtLabel(open: Boolean, seconds: Int, live: Boolean): String {
-    val mark = if (open) "▾ " else "▸ "
-    val word = when {
-        live -> "思考中"
-        seconds > 0 -> "已思考 ${seconds}秒"
-        else -> "已思考"
+@Composable
+private fun ThoughtPane(text: String, fill: Color, live: Boolean) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(text.length, live) {
+        if (live) scroll.scrollTo(scroll.maxValue)
     }
-    return mark + word
+    Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 180.dp)
+                .drawBehind {
+                    val stroke = 2.dp.toPx()
+                    val inset = stroke / 2f
+                    drawLine(
+                        color = LoafInk.Hairline,
+                        start = Offset(inset, inset),
+                        end = Offset(inset, size.height - inset),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                .verticalScroll(scroll)
+                .padding(start = 10.dp, top = 2.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text,
+                color = LoafInk.InkMuted.copy(alpha = 0.88f),
+                fontSize = 12.5.sp,
+                lineHeight = 19.sp,
+            )
+        }
+        if (scroll.canScrollForward) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, fill))),
+            )
+        }
+    }
+}
+
+private fun thoughtCaption(line: ChatLine): String = when {
+    line.live -> "思考中…"
+    line.thoughtSeconds > 0 -> "已思考 ${line.thoughtSeconds}秒"
+    else -> "已思考"
 }

@@ -25,7 +25,12 @@ data class LabelRead(
 )
 
 /** What the assistant model returned. Reasoning is not logged. */
-data class ModelReply(val content: String = "", val reasoning: String = "", val reached: Boolean = false)
+data class ModelReply(
+    val content: String = "",
+    val reasoning: String = "",
+    val reached: Boolean = false,
+    val finishReason: String = "",
+)
 
 class ArkLabelReader(
     private val photos: PhotoFiles,
@@ -112,7 +117,20 @@ class ArkLabelReader(
             )
             return ModelReply()
         }
-        return ModelReply(response.content, response.reasoning, reached = true)
+        if (!flags.skipThinking && response.content.isBlank()) {
+            val again = { piece: (String, String) -> Unit ->
+                val read = talk(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = piece)
+                TalkResult(read.code, read.content, read.reasoning, read.error, read.finishReason)
+            }
+            return retryWithoutThinking(
+                TalkResult(response.code, response.content, response.reasoning, response.error, response.finishReason),
+                millisSince(started),
+                { level, event, fields -> log(level, event, requestId, fields) },
+                again,
+                onPiece,
+            )
+        }
+        return ModelReply(response.content, response.reasoning, true, response.finishReason)
     }
 
     suspend fun probe(draft: ArkSettings, requestId: String): String {
@@ -211,7 +229,7 @@ class ArkLabelReader(
             .put("model", settings.model.trim())
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             .put("temperature", 0.2)
-            .put("max_tokens", if (sendThinkingOff) 900 else ThinkGear.tokens(settings.thinkGear))
+            .put("max_tokens", if (sendThinkingOff) 3072 else ThinkGear.tokens(settings.thinkGear))
             .put("thinking", JSONObject().put("type", if (sendThinkingOff) "disabled" else "enabled"))
         if (!sendThinkingOff && effort.isNotBlank()) body.put("reasoning_effort", effort)
         if (stream) body.put("stream", true)
@@ -230,18 +248,18 @@ class ArkLabelReader(
                 val type = response.header("Content-Type").orEmpty()
                 val payload = response.body ?: return HttpRead(response.code, "", "", IOException("empty"))
                 if (type.contains("event-stream")) {
-                    val pair = ArkStream.events(payload.source(), onPiece)
-                    HttpRead(response.code, pair.first, pair.second, null)
+                    readOutcome(response.code, ArkStream.events(payload.source(), onPiece))
                 } else {
                     val text = payload.string()
                     if (text.trimStart().startsWith("data:")) {
-                        val pair = ArkStream.events(text, onPiece)
-                        HttpRead(response.code, pair.first, pair.second, null)
+                        readOutcome(response.code, ArkStream.events(text, onPiece))
                     } else {
                         try {
-                            val pair = ArkStream.message(text)
-                            if (pair.first.isNotEmpty() || pair.second.isNotEmpty()) onPiece(pair.second, pair.first)
-                            HttpRead(response.code, pair.first, pair.second, null)
+                            val outcome = ArkStream.message(text)
+                            if (outcome.content.isNotEmpty() || outcome.reasoning.isNotEmpty()) {
+                                onPiece(outcome.reasoning, outcome.content)
+                            }
+                            readOutcome(response.code, outcome)
                         } catch (error: JSONException) {
                             HttpRead(response.code, "", "", error)
                         }
@@ -322,7 +340,7 @@ class ArkLabelReader(
                 val textBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) return HttpRead(response.code, "", error = IOException("http"))
                 val reply = try {
-                    ArkStream.message(textBody).first
+                    ArkStream.message(textBody).content
                 } catch (error: JSONException) {
                     return HttpRead(response.code, "", error = error)
                 }
@@ -353,11 +371,16 @@ class ArkLabelReader(
         logger.log(LogEvent(level, event, requestId, "ark", fields))
     }
 
+    private fun readOutcome(code: Int, outcome: StreamOutcome): HttpRead {
+        return HttpRead(code, outcome.content, outcome.reasoning, null, outcome.finishReason)
+    }
+
     private data class HttpRead(
         val code: Int,
         val content: String,
         val reasoning: String = "",
         val error: Exception?,
+        val finishReason: String = "",
     )
 
     private companion object {

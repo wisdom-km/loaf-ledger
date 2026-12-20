@@ -85,12 +85,14 @@ class LedgerDesk(
     }
 
     suspend fun restoreBackup(file: File): String {
-        return withContext(Dispatchers.IO) {
-            val note = graph.ledger.restore(file, UUID.randomUUID().toString())
+        val note = withContext(Dispatchers.IO) {
+            val written = graph.ledger.restore(file, UUID.randomUUID().toString())
             armNext()
             applyShelf(graph.store.onShelf(), graph.settings.readSoonDays(), graph.store.recentRemoved())
-            note
+            written
         }
+        reloadReasons()
+        return note
     }
 
     fun snapshots(): List<File> = graph.ledger.snapshots()

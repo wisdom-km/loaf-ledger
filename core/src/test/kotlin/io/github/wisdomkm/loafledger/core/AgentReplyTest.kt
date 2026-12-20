@@ -39,6 +39,10 @@ class AgentReplyTest {
         assertEquals("low", ThinkGear.effort(""))
         assertEquals("high", ThinkGear.effort("mid"))
         assertEquals("max", ThinkGear.effort("high"))
+        assertEquals(4096, ThinkGear.tokens("low"))
+        assertEquals(6144, ThinkGear.tokens("mid"))
+        assertEquals(8192, ThinkGear.tokens("high"))
+        assertEquals(4096, ThinkGear.tokens("nope"))
         assertEquals("", AgentReply.saySoFar("""{"actions":[]}"""))
         assertEquals("20号之后有1个", AgentReply.saySoFar("""{"say":"20号之后有1个"""))
         assertEquals("20号之后有1个", AgentReply.saySoFar("""{"say":"20号之后有1个","actions":[]}"""))
@@ -57,7 +61,31 @@ class AgentReplyTest {
     fun unescapeKeepsABackslashAndReadsTabReturnAndUnicode() {
         val raw = """{"say":"a\\b\t\r\u4e2d"}"""
         assertEquals("a\\b\t\r中", AgentReply.parse(raw).say)
+        assertFalse(AgentReply.parse(raw).truncated)
         assertEquals("a\\b\t\r中", AgentReply.unescape("""a\\b\t\r\u4e2d"""))
+    }
+
+    @Test
+    fun aCutOffSayShowsTheWrittenTextAndRunsNoAction() {
+        val raw = """{"say":"在架共 13 种、32 个\n- 桃李酵母面包 · 6 个\n- 桃李蛋皮"""
+        val turn = AgentReply.parse(raw)
+        assertTrue(turn.truncated)
+        assertTrue(turn.actions.isEmpty())
+        assertFalse(turn.say.contains("{\"say\""))
+        assertFalse(turn.say.contains("\\n"))
+        assertTrue(turn.say.contains("\n"))
+        assertTrue(turn.say.contains("桃李蛋皮"))
+        assertEquals(turn.say, AgentReply.saySoFar(raw))
+    }
+
+    @Test
+    fun anUnclosedUnicodeSayWithATrailingBackslashDoesNotCrash() {
+        val raw = """{"say":"货\u4e2d\"""
+        val turn = AgentReply.parse(raw)
+        assertTrue(turn.truncated)
+        assertTrue(turn.actions.isEmpty())
+        assertEquals("货中", turn.say)
+        assertEquals("货中", AgentReply.saySoFar(raw))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.assistant
 
+import io.github.wisdomkm.loafledger.adapters.ModelReply
 import io.github.wisdomkm.loafledger.composition.AppGraph
 import io.github.wisdomkm.loafledger.core.domain.AgentReply
 import io.github.wisdomkm.loafledger.core.domain.ShelfCards
@@ -58,28 +59,40 @@ class ShelfTalk(private val graph: AppGraph) {
         }
         if (!reply.reached) return TalkReply("这一问没有回来。可以再说一遍。编号 $requestId")
         if (reply.content.isBlank()) {
+            graph.logger.log(
+                LogEvent(
+                    level = LogLevel.ERROR,
+                    event = "agent_empty",
+                    requestId = requestId,
+                    module = "agent",
+                    fields = mapOf(
+                        "finish_reason" to reply.finishReason,
+                        "reasoning_chars" to reply.reasoning.length.toString(),
+                        "gear" to settings.thinkGear,
+                        "duration_ms" to millisSince(started),
+                    ),
+                ),
+            )
             return TalkReply("这次没有答上来。可以再说一遍。编号 $requestId", reply.reasoning)
         }
         val parsed = AgentReply.parse(reply.content)
+        if (parsed.truncated) {
+            val spoken = AgentReply.plain(parsed.say)
+            val text = if (spoken.isBlank()) {
+                "这次没有答上来。可以再说一遍。编号 $requestId"
+            } else {
+                "$spoken\n\n（回答较长，已显示前面部分）"
+            }
+            logDone(requestId, started, reply, actions = 0, truncated = true, gear = settings.thinkGear)
+            return TalkReply(text, reply.reasoning)
+        }
         val turn = parsed.copy(
             actions = parsed.actions.map { it.copy(batchId = codes.resolve(it.batchId)) },
             show = parsed.show.map { codes.resolve(it) },
         )
         val clock = graph.settings.readClock()
         val applied = actions.apply(turn.actions, requestId, clock)
-        graph.logger.log(
-            LogEvent(
-                level = LogLevel.INFO,
-                event = "agent_done",
-                requestId = requestId,
-                module = "agent",
-                fields = mapOf(
-                    "actions" to turn.actions.size.toString(),
-                    "thought" to reply.reasoning.isNotBlank().toString(),
-                    "duration_ms" to ((System.nanoTime() - started) / 1_000_000L).toString(),
-                ),
-            ),
-        )
+        logDone(requestId, started, reply, turn.actions.size, parsed.truncated, settings.thinkGear)
         val spoken = AgentReply.plain(turn.say)
         val writeOps = setOf("set_quantity", "rename", "remove")
         val pureWrite = turn.actions.isNotEmpty() && applied.failures.isEmpty() &&
@@ -116,5 +129,37 @@ class ShelfTalk(private val graph: AppGraph) {
             )
         }
         return TalkReply(text, reply.reasoning, cards, turn.actions.size)
+    }
+
+    private fun logDone(
+        requestId: String,
+        started: Long,
+        reply: ModelReply,
+        actions: Int,
+        truncated: Boolean,
+        gear: String,
+    ) {
+        graph.logger.log(
+            LogEvent(
+                level = LogLevel.INFO,
+                event = "agent_done",
+                requestId = requestId,
+                module = "agent",
+                fields = mapOf(
+                    "actions" to actions.toString(),
+                    "thought" to reply.reasoning.isNotBlank().toString(),
+                    "duration_ms" to millisSince(started),
+                    "finish_reason" to reply.finishReason,
+                    "content_chars" to reply.content.length.toString(),
+                    "reasoning_chars" to reply.reasoning.length.toString(),
+                    "truncated" to truncated.toString(),
+                    "gear" to gear,
+                ),
+            ),
+        )
+    }
+
+    private fun millisSince(started: Long): String {
+        return ((System.nanoTime() - started) / 1_000_000L).toString()
     }
 }

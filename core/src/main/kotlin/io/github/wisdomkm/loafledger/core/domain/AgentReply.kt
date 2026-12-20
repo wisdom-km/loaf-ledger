@@ -14,6 +14,7 @@ data class AgentTurn(
     val say: String,
     val actions: List<AgentAction>,
     val show: List<String> = emptyList(),
+    val truncated: Boolean = false,
 )
 
 object AgentReply {
@@ -38,8 +39,15 @@ object AgentReply {
     private val wideSpace = Regex("[ \\t]{2,}")
 
     fun parse(content: String): AgentTurn {
-        val text = say.find(content)?.groupValues?.get(1)?.let(::unescape)
-        val actions = action.findAll(content).map { block ->
+        val closed = say.find(content)?.groupValues?.get(1)?.let(::unescape)
+        val ids = showIds(content)
+        if (closed != null) return AgentTurn(closed, actionsIn(content), ids, truncated = false)
+        val marker = sayMarker.find(content) ?: return AgentTurn(content.trim(), emptyList(), ids, truncated = false)
+        return AgentTurn(openText(content.substring(marker.range.last + 1)), emptyList(), ids, truncated = true)
+    }
+
+    private fun actionsIn(content: String): List<AgentAction> {
+        return action.findAll(content).map { block ->
             val raw = block.value
             AgentAction(
                 op = op.find(raw)?.groupValues?.get(1).orEmpty(),
@@ -53,9 +61,6 @@ object AgentReply {
                 to = to.find(raw)?.groupValues?.get(1)?.let(::unescape).orEmpty(),
             )
         }.filter { it.op.isNotBlank() }.toList()
-        val ids = showIds(content)
-        if (text == null) return AgentTurn(content.trim(), emptyList(), ids)
-        return AgentTurn(text, actions, ids)
     }
 
     private fun showIds(content: String): List<String> {
@@ -70,22 +75,26 @@ object AgentReply {
         val closed = say.find(content)?.groupValues?.get(1)?.let(::unescape)
         if (closed != null) return plain(closed)
         val found = sayMarker.find(content) ?: return ""
-        val raw = content.substring(found.range.last + 1)
-        val open = StringBuilder()
+        return plain(openText(content.substring(found.range.last + 1)))
+    }
+
+    /** Text inside a `"say":"...` quote, including one the model never closed. */
+    private fun openText(raw: String): String {
+        val encoded = StringBuilder()
         var index = 0
         while (index < raw.length) {
             val char = raw[index]
             if (char == '\\') {
                 if (index + 1 >= raw.length) break
-                open.append(escaped(raw[index + 1]))
+                encoded.append('\\').append(raw[index + 1])
                 index += 2
                 continue
             }
             if (char == '"') break
-            open.append(char)
+            encoded.append(char)
             index++
         }
-        return plain(open.toString())
+        return unescape(encoded.toString())
     }
 
     /** Shop speech. Batch ids and action names stay out of the bubble. */
