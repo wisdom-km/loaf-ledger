@@ -34,6 +34,7 @@ sealed interface Screen {
         val barcode: String = "",
         val barcodePhotoPath: String = "",
         val nameEdited: Boolean = false,
+        val category: String = "",
     ) : Screen
 
     data class Photos(val batchId: String) : Screen

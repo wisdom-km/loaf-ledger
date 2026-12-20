@@ -29,7 +29,7 @@ import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import java.time.LocalDate
 
 private val CardShape = RoundedCornerShape(16.dp)
-private val CellShape = RoundedCornerShape(8.dp)
+private val CellShape = RoundedCornerShape(10.dp)
 private val Weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
 
 @Composable
@@ -120,23 +120,27 @@ private fun MonthStep(label: String, onClick: () -> Unit) {
 private fun LegendRow() {
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendDot(LoafInk.CalOverdue, "已过期")
-        LegendDot(LoafInk.CalExpiry, "到期")
-        LegendDot(LoafInk.CalRemind, "提醒")
+        LegendChip(LoafInk.CalOverdue, LoafInk.CalOverdueWash, "已过期")
+        LegendChip(LoafInk.CalExpiry, LoafInk.CalExpiryWash, "到期")
+        LegendChip(LoafInk.CalRemind, LoafInk.CalRemindWash, "提醒")
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
+private fun LegendChip(ink: Color, wash: Color, label: String) {
     Row(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(wash)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
-        Text(label, color = LoafInk.InkMuted, fontSize = 12.sp)
+        Box(Modifier.size(7.dp).clip(CircleShape).background(ink))
+        Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -151,13 +155,38 @@ private fun DayCell(
     modifier: Modifier,
 ) {
     val isToday = date == today
+    val hasExpiry = expiring.isNotEmpty()
+    val hasOverdue = hasExpiry && date != null && date.isBefore(today)
+    val hasReminder = reminding.isNotEmpty()
+    val cellBg = when {
+        hasOverdue -> LoafInk.CalOverdueWash
+        hasExpiry -> LoafInk.CalExpiryWash
+        hasReminder -> LoafInk.CalRemindWash
+        selected -> LoafInk.Apricot
+        else -> Color.Transparent
+    }
+    val borderColor = when {
+        hasOverdue -> LoafInk.CalOverdue
+        hasExpiry -> LoafInk.CalExpiry
+        hasReminder -> LoafInk.CalRemind
+        else -> LoafInk.CrustPrimary
+    }
+    val numberColor = when {
+        isToday -> Color.White
+        hasOverdue -> LoafInk.CalOverdue
+        hasExpiry -> LoafInk.CalExpiry
+        hasReminder -> LoafInk.CalRemind
+        selected -> LoafInk.ApricotInk
+        else -> LoafInk.Ink
+    }
+    val marked = isToday || hasExpiry || hasReminder || selected
     Box(
         modifier
             .heightIn(min = 44.dp)
-            .padding(1.dp)
+            .padding(2.dp)
             .clip(CellShape)
-            .background(if (selected) LoafInk.Apricot else Color.Transparent)
-            .then(if (selected) Modifier.border(1.dp, LoafInk.CrustPrimary, CellShape) else Modifier)
+            .background(cellBg)
+            .then(if (selected) Modifier.border(1.5.dp, borderColor, CellShape) else Modifier)
             .then(if (date != null) Modifier.clickable { onSelect(date) } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -165,22 +194,19 @@ private fun DayCell(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier
-                    .size(22.dp)
+                    .size(24.dp)
                     .background(if (isToday) LoafInk.CrustPrimary else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     date.dayOfMonth.toString(),
-                    color = when {
-                        isToday -> Color.White
-                        selected -> LoafInk.ApricotInk
-                        else -> LoafInk.Ink
-                    },
-                    fontSize = 12.sp,
+                    color = numberColor,
+                    fontSize = 13.sp,
+                    fontWeight = if (marked) FontWeight.SemiBold else FontWeight.Normal,
                     style = TextStyle.Default.tabular(),
                 )
             }
-            DayDots(dotColors(date, today, expiring.isNotEmpty(), reminding.isNotEmpty()))
+            DayDots(dotColors(date, today, hasExpiry, hasReminder))
         }
     }
 }
@@ -202,7 +228,7 @@ private fun DayDots(colors: List<Color>) {
         colors.forEach { color ->
             Box(
                 Modifier
-                    .padding(horizontal = 1.5.dp)
+                    .padding(horizontal = 2.dp)
                     .size(6.dp)
                     .clip(CircleShape)
                     .background(color),

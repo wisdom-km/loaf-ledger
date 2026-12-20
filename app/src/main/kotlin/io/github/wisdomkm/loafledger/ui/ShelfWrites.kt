@@ -35,6 +35,7 @@ class ShelfWrites(
     private val setOpened: (String?) -> Unit,
     private val setFocus: (String?) -> Unit,
     private val reloadReasons: () -> Unit,
+    private val reloadKinds: () -> Unit,
 ) {
     fun renameOpened(draft: String) {
         val from = (screen.value as? Screen.Dates)?.productName ?: return
@@ -52,6 +53,7 @@ class ShelfWrites(
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val outcome = graph.goodsName.rename(from, name, requestId)
+                    if (outcome is RenameOutcome.Saved) graph.kinds.rename(from, name)
                     Triple(outcome, graph.store.onShelf(), graph.settings.readSoonDays())
                 }.onFailure { error ->
                     graph.logger.log(
@@ -79,6 +81,7 @@ class ShelfWrites(
                 }
                 RenameOutcome.Saved -> {
                     message.value = ""
+                    reloadKinds()
                     batches.value = loaded.second
                     soonDays.value = loaded.third
                     setOpened(name)

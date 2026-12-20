@@ -31,6 +31,7 @@ class CaptureFlow(
     private val onStocked: (String) -> Unit,
     private val goShelf: () -> Unit,
     private val showZoom: (Screen) -> Unit,
+    private val reloadKinds: () -> Unit,
 ) {
     private var generation = 0
     private var nameJob: Deferred<LabelRead>? = null
@@ -125,15 +126,18 @@ class CaptureFlow(
         expiryText: String? = null,
         quantity: String? = null,
         barcode: String? = null,
+        category: String? = null,
     ) {
         val current = screen.value as? Screen.Confirm ?: return
+        val onlyCategory = category != null && name == null && expiryText == null && quantity == null && barcode == null
         screen.value = current.copy(
             name = name ?: current.name,
             expiryText = expiryText ?: current.expiryText,
             quantity = quantity ?: current.quantity,
             barcode = barcode ?: current.barcode,
+            category = category ?: current.category,
             nameEdited = if (name != null) true else current.nameEdited,
-            merge = null,
+            merge = if (onlyCategory) current.merge else null,
         )
     }
 
@@ -242,6 +246,11 @@ class CaptureFlow(
                 screen.value = current.copy(note = reasonText(result.reason))
             }
             is CommitResult.Saved -> {
+                val category = (screen.value as? Screen.Confirm)?.category.orEmpty()
+                if (category.isNotBlank()) {
+                    withContext(Dispatchers.IO) { graph.kinds.put(ready.name, category) }
+                    reloadKinds()
+                }
                 message.value = ""
                 goShelf()
                 onStocked(result.batchId)

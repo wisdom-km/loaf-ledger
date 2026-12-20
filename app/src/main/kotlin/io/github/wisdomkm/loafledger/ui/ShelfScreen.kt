@@ -83,6 +83,7 @@ fun ShelfScreen(
     onCancelCapture: () -> Unit,
     removed: List<StoredBatch> = emptyList(),
     reasons: Map<String, String> = emptyMap(),
+    kindOverrides: Map<String, String> = emptyMap(),
     onRestore: (String) -> Unit = {},
     onClearRemoved: () -> Unit = {},
 ) {
@@ -114,14 +115,14 @@ fun ShelfScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val kindChips = remember(onShelf) { ShelfKinds.kindChips(onShelf) }
-    val categoryGrid = remember(onShelf) { ShelfKinds.categoryGrid(onShelf) }
+    val kindChips = remember(onShelf, kindOverrides) { ShelfKinds.kindChips(onShelf, kindOverrides) }
+    val categoryGrid = remember(onShelf, kindOverrides) { ShelfKinds.categoryGrid(onShelf, kindOverrides) }
     val brandChips = remember(onShelf) { ShelfKinds.brandChips(onShelf) }
     val brandByName = remember(names) { ShelfKinds.brandIndex(names) }
     val needle = query.trim()
-    val filtered = remember(onShelf, kind, brand, brandByName, needle) {
+    val filtered = remember(onShelf, kind, brand, brandByName, needle, kindOverrides) {
         onShelf.filter { row ->
-            val kindOk = kind.isEmpty() || ShelfKinds.kind(row.productName) == kind
+            val kindOk = kind.isEmpty() || ShelfKinds.kind(row.productName, kindOverrides) == kind
             val brandOk = brand.isEmpty() || brandByName[row.productName].orEmpty() == brand
             val textOk = needle.isEmpty() || row.productName.contains(needle) || row.barcode.contains(needle)
             kindOk && brandOk && textOk

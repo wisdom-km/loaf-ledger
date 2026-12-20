@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.core
 
+import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ShelfKinds
 import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
@@ -67,6 +68,38 @@ class ShelfKindsTest {
         assertEquals("南山", ShelfKinds.brand("南山纯蛋糕", names))
         assertEquals("南山", ShelfKinds.brand("南山拉丝面包", names))
         assertEquals("南山", ShelfKinds.brandIndex(names)["南山纯蛋糕"])
+    }
+
+    @Test
+    fun aFlavorInsideParenthesesDoesNotStealTheCategory() {
+        assertEquals("烘焙面包", ShelfKinds.kind("桃李醇酵母面包（巧克力味）"))
+        assertEquals("烘焙面包", ShelfKinds.kind("桃李巧乐角面包（巧克力味）"))
+        assertEquals("零食饼干", ShelfKinds.kind("德芙巧克力（牛奶味）"))
+        assertEquals("烘焙面包", ShelfKinds.kind("南山拉丝面包酸奶味"))
+        assertEquals("饮品乳品", ShelfKinds.kind("徐园炖梨"))
+        assertEquals("粮油调味", ShelfKinds.kind("花生油"))
+        assertEquals("粮油调味", ShelfKinds.kind("白糖"))
+    }
+
+    @Test
+    fun bottledDrinksStayDrinksAndAManualPickOverridesTheKeyword() {
+        assertEquals("饮品乳品", ShelfKinds.kind("纯珍杏仁露"))
+        assertEquals("饮品乳品", ShelfKinds.autoKind("农夫山泉"))
+        assertEquals("饮品乳品", ShelfKinds.kind("养乐多"))
+        assertEquals("日化百货", ShelfKinds.kind("沐浴露"))
+        assertEquals("其他", ShelfKinds.autoKind("娇子"))
+        assertEquals("其他", ShelfKinds.autoKind("无名特产"))
+        val jiaozi = mapOf(NameText.normalize("娇子") to "零食饼干")
+        val local = mapOf(NameText.normalize("无名特产") to "粮油调味")
+        assertEquals("零食饼干", ShelfKinds.kind("娇子", jiaozi))
+        assertEquals("粮油调味", ShelfKinds.kind("无名特产", local))
+        assertEquals("其他", ShelfKinds.kind("娇子", mapOf(NameText.normalize("娇子") to "不是类")))
+        val rows = listOf(batch("smoke", "娇子", 2), batch("local", "无名特产", 3))
+        val grid = ShelfKinds.categoryGrid(rows, jiaozi + local)
+        assertEquals(1, grid.first { it.key == "零食饼干" }.sku)
+        assertEquals(2, grid.first { it.key == "零食饼干" }.pieces)
+        assertEquals(1, grid.first { it.key == "粮油调味" }.sku)
+        assertEquals(0, grid.first { it.key == "其他" }.sku)
     }
 
     private fun batch(

@@ -50,6 +50,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         refresh = ::refresh,
         closeRemind = ::closeRemind,
     )
+    val desk = LedgerDesk(graph, viewModelScope, _message, ::shelfLoaded, reminders::armNext)
     internal val shots = CaptureFlow(
         graph = graph,
         scope = viewModelScope,
@@ -67,8 +68,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
             zoomBack = _screen.value
             _screen.value = next
         },
+        reloadKinds = desk::reloadKinds,
     )
-    val desk = LedgerDesk(graph, viewModelScope, _message, ::shelfLoaded, reminders::armNext)
     private val writes = ShelfWrites(
         graph = graph,
         scope = viewModelScope,
@@ -83,6 +84,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         setOpened = { openedName = it },
         setFocus = { focusName = it },
         reloadReasons = desk::reloadReasons,
+        reloadKinds = desk::reloadKinds,
     )
     private val chatFlow = ChatFlow(
         graph = graph,
@@ -91,10 +93,12 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         focusName = { focusName },
         armNext = { reminders.armNext() },
         refresh = ::refresh,
+        reloadKinds = desk::reloadKinds,
     )
     val chat get() = chatFlow.chat
     val sessions get() = chatFlow.sessions
     val activeSessionId get() = chatFlow.activeSessionId
+    val chatDraft get() = chatFlow.draft
 
     init {
         viewModelScope.launch {
@@ -173,6 +177,7 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
             }
             shelfLoaded(loaded.first, loaded.second, loaded.third)
             desk.reloadReasons()
+            desk.reloadKinds()
         }
     }
 
@@ -195,6 +200,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     fun toggleThought(index: Int) = chatFlow.toggleThought(index)
 
     fun ask(text: String) = chatFlow.ask(text)
+
+    fun setChatDraft(text: String) = chatFlow.setDraft(text)
 
     fun newSession() = chatFlow.newSession()
 
@@ -317,7 +324,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
         expiryText: String? = null,
         quantity: String? = null,
         barcode: String? = null,
-    ) = shots.edit(name, expiryText, quantity, barcode)
+        category: String? = null,
+    ) = shots.edit(name, expiryText, quantity, barcode, category)
 
     fun askOrSave() = shots.askOrSave()
 

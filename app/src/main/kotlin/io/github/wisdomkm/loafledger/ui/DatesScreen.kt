@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ProductBoard
+import io.github.wisdomkm.loafledger.core.domain.ShelfKinds
 import io.github.wisdomkm.loafledger.core.domain.ShelfBands
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import java.time.LocalDate
@@ -55,6 +56,9 @@ fun DatesScreen(
     onAdd: (StoredBatch) -> Unit,
     onMinus: (StoredBatch) -> Unit,
     soonDays: Int,
+    kindOverrides: Map<String, String> = emptyMap(),
+    onPickKind: (String) -> Unit = {},
+    onResetKind: () -> Unit = {},
     showBack: Boolean = true,
     onBack: () -> Unit = {},
 ) {
@@ -62,7 +66,27 @@ fun DatesScreen(
     var editing by remember(name) { mutableStateOf(false) }
     var draft by remember(name) { mutableStateOf(name) }
     var pending by remember { mutableStateOf<StoredBatch?>(null) }
+    var kindOpen by remember(name) { mutableStateOf(false) }
+    val currentKind = ShelfKinds.kind(name, kindOverrides)
+    val manualKind = kindOverrides[NameText.normalize(name)] in ShelfKinds.ALL_CATEGORIES
+    val kindLabel = if (!manualKind && currentKind == "其他") "其他 · 点此归类 ›" else "$currentKind ›"
     val asking = pending
+    if (kindOpen) {
+        ProductKindSheet(
+            current = currentKind,
+            autoKind = ShelfKinds.autoKind(name),
+            manual = manualKind,
+            onPick = {
+                kindOpen = false
+                onPickKind(it)
+            },
+            onResetAuto = {
+                kindOpen = false
+                onResetKind()
+            },
+            onDismiss = { kindOpen = false },
+        )
+    }
     if (asking != null) {
         PullAskSheet(
             batch = asking,
@@ -119,6 +143,8 @@ fun DatesScreen(
                 onEditing = { editing = it },
                 onRename = onRename,
                 onZoom = onZoom,
+                kindLabel = kindLabel,
+                onOpenKind = { kindOpen = true },
             )
             Text(
                 "在架日期批次",
@@ -159,6 +185,8 @@ private fun ProductSummary(
     onEditing: (Boolean) -> Unit,
     onRename: (String) -> Unit,
     onZoom: (StoredBatch) -> Unit,
+    kindLabel: String,
+    onOpenKind: () -> Unit,
 ) {
     val code = rows.firstOrNull { it.barcode.isNotBlank() }?.barcode.orEmpty()
     GroupedSectionCard {
@@ -204,6 +232,8 @@ private fun ProductSummary(
                 )
             }
         }
+        HorizontalDivider(thickness = 0.5.dp, color = LoafInk.Hairline)
+        ProductKindRow(kindLabel, onOpenKind, minHeight = 46.dp)
     }
 }
 

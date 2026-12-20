@@ -22,6 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +36,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.OpenBatch
+import io.github.wisdomkm.loafledger.core.domain.ShelfKinds
 
 @Composable
 fun ConfirmScreen(
@@ -45,6 +51,9 @@ fun ConfirmScreen(
     barcode: String,
     barcodePhotoPath: String,
     merge: OpenBatch?,
+    category: String = "",
+    kindOverrides: Map<String, String> = emptyMap(),
+    onCategory: (String) -> Unit = {},
     onName: (String) -> Unit,
     onExpiry: (String) -> Unit,
     onQuantity: (String) -> Unit,
@@ -63,6 +72,32 @@ fun ConfirmScreen(
     val date = rememberPhotoPick({ onReplace("date", it) }, onDenied, onUnreadable)
     val code = rememberPhotoPick({ onReplace("barcode", it) }, onDenied, onUnreadable)
     val count = quantity.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    var kindOpen by remember { mutableStateOf(false) }
+    val savedKind = kindOverrides[NameText.normalize(name)]
+    val shownKind = category.ifBlank { savedKind ?: ShelfKinds.autoKind(name) }
+    val pickedHere = category.isNotBlank()
+    val alreadyManual = !pickedHere && savedKind != null
+    val kindLabel = when {
+        !pickedHere && !alreadyManual && shownKind == "其他" -> "其他 · 点此选分类 ›"
+        !pickedHere && !alreadyManual -> "$shownKind（自动）›"
+        else -> "$shownKind ›"
+    }
+    if (kindOpen) {
+        ProductKindSheet(
+            current = shownKind,
+            autoKind = ShelfKinds.autoKind(name),
+            manual = pickedHere,
+            onPick = {
+                kindOpen = false
+                onCategory(it)
+            },
+            onResetAuto = {
+                kindOpen = false
+                onCategory("")
+            },
+            onDismiss = { kindOpen = false },
+        )
+    }
     Column(Modifier.fillMaxSize().background(LoafInk.Paper).imePadding()) {
         LedgerTopBar(
             title = "核对入库",
@@ -97,6 +132,8 @@ fun ConfirmScreen(
             }
             GroupedSectionCard(title = "商品与批次信息") {
                 PlainField("品名", name, onName)
+                Hairline()
+                ProductKindRow(kindLabel, { kindOpen = true }, minHeight = 48.dp)
                 Hairline()
                 PlainField(
                     "到期日",

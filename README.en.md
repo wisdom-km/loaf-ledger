@@ -2,13 +2,13 @@
 
 [中文](README.md) · English
 
-A local Android ledger for one shop. The launcher name is 留期. This tree is 0.2.53 (versionCode 55). The published GitHub Release is v0.2.53. The lowest Android version stays 24. `java.time` comes from desugar_jdk_libs 2.1.5.
+A local Android ledger for one shop. The launcher name is 留期. This tree is v0.2.57 (versionCode 59). The lowest Android version stays 24. `java.time` comes from desugar_jdk_libs 2.1.5.
 
 The owner keeps on-shelf goods on one phone. Stock-in starts with a barcode photo. A new barcode also needs a front photo and a date photo. After a check, the batch is written to SQLite on that phone. A known barcode keeps the stored name. The home-screen name is 留期.
 
 The license is MIT. The repository is public. The install package contains no key.
 
-The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.53/loaf-ledger.apk). How to use the app is in the [manual](docs/manual.md). The skills used on this project are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md). Real-device pitfalls are in [Troubleshooting & Pitfalls](docs/pitfalls.md). That handbook is in Chinese.
+The code is in [`core`](core/) and [`app`](app/). The docs start at [`AGENTS.md`](AGENTS.md). The package is [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.57/loaf-ledger.apk). How to use the app is in the [manual](docs/manual.md). The skills used on this project are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The Vibe Coding technical route is in [the technical route](docs/vibe-coding.md). Real-device pitfalls are in [Troubleshooting & Pitfalls](docs/pitfalls.md). The pre-code checklist is in [New project checklist](docs/new-project-checklist.md). Both notes are in Chinese.
 
 ```mermaid
 flowchart TD
@@ -27,7 +27,7 @@ The picture above is the three places the owner can go. Stock-in, alarms, and th
 
 ## Install
 
-The published debug package is on [Releases](https://github.com/wisdom-km/loaf-ledger/releases/tag/v0.2.53), file name `loaf-ledger.apk`. This release is v0.2.53 (versionCode 55), 14,915,268 bytes, sha256 `87abcc5a9e8b2598b90d766a2346c15fe5aca6c0b8d2888a347a805fca1c20cc`. On a phone that already has the app, install over it. Do not uninstall. Uninstalling clears the ledger on that phone. The package is not in Git. On 2026-12-20 the owner overlay-installed 0.2.49 through 0.2.53 on an OPPO phone and was satisfied with answer speed and stability, the keyboard hiding after send, the instant scroll to the thinking bubble, the shared 16dp bubbles with the thought inside, and the slimmer `.loaf` share. A multi-day lock-screen alarm soak is still not a separate stress test. The previous published release v0.2.48 is 14,882,056 bytes, sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`.
+The published debug package is on [Releases](https://github.com/wisdom-km/loaf-ledger/releases/tag/v0.2.57), file name `loaf-ledger.apk`. This release is v0.2.57 (versionCode 59), 14,948,032 bytes, sha256 `089e6fde06695804fe4e9d9caf65591786e22b87d411cd9c41a3fa83e8474186`. On a phone that already has the app, install over it. Do not uninstall. Uninstalling clears the ledger on that phone. The package is not in Git. On 2026-12-20 the owner overlay-installed through 0.2.57 on an OPPO phone and checked answer speed, the keyboard hiding after send, the instant scroll, the 16dp bubbles, the slimmer `.loaf` share, the washed calendar, the kept draft, the instant acknowledgements, the structured replies, drink classification for 纯珍杏仁露, and manual categories. A multi-day lock-screen soak, a full two-phone restore, and a database downgrade from 5 back through 1 are still not separate drills. The previous release v0.2.53 is 14,915,268 bytes, sha256 `87abcc5a9e8b2598b90d766a2346c15fe5aca6c0b8d2888a347a805fca1c20cc`. v0.2.48 is 14,882,056 bytes, sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`.
 
 On 2026-12-16 the owner used 0.2.44 on a phone and found no problem. The same day they photographed 0.2.45: the shelf, the category sheet, a rename in 小期, the calendar, and the test alarm. Those pictures are below. They are not 0.2.46, 0.2.47, or 0.2.48. The card fold and the history sheet are not open in them. Clicks, large type, the keyboard, the lock-screen alarm, a full phone-to-phone restore, and a live Volcengine call are unverified for 0.2.48.
 
@@ -129,4 +129,4 @@ The pay-as-you-go address `https://ark.cn-beijing.volces.com/api/v3` and the pla
 
 People changing the code start at `AGENTS.md`. The product is `PRD.md`, the structure is `ARCHITECTURE.md`, and the collaboration bans are `RULES.md`.
 
-How to use the app is in the [manual](docs/manual.md). The skills are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Symptoms, terms, and the source files that hold each fix are in [Troubleshooting & Pitfalls](docs/pitfalls.md). Those notes are in Chinese, with a short English abstract at the top.
+How to use the app is in the [manual](docs/manual.md). The skills are in [Skills](docs/skills.md), from [agent-skills](https://github.com/wisdom-km/agent-skills). The layers and the Vibe Coding technical route are in [the technical route](docs/vibe-coding.md). Symptoms, terms, and the source files that hold each fix are in [Troubleshooting & Pitfalls](docs/pitfalls.md). The checklist to run before the first line of a new project is in [New project checklist](docs/new-project-checklist.md). Those notes are in Chinese, with a short English abstract at the top.

@@ -3,6 +3,7 @@ package io.github.wisdomkm.loafledger.assistant
 import io.github.wisdomkm.loafledger.adapters.ModelReply
 import io.github.wisdomkm.loafledger.composition.AppGraph
 import io.github.wisdomkm.loafledger.core.domain.AgentReply
+import io.github.wisdomkm.loafledger.core.domain.ChatQuickReply
 import io.github.wisdomkm.loafledger.core.domain.ShelfCards
 import io.github.wisdomkm.loafledger.core.domain.ShelfCodes
 import io.github.wisdomkm.loafledger.core.domain.SoonWindow
@@ -44,15 +45,18 @@ class ShelfTalk(private val graph: AppGraph) {
                 actionsApplied = 1,
             )
         }
+        val quick = ChatQuickReply.replyOf(last)
+        if (quick != null) return TalkReply(text = quick)
         val settings = graph.settings.read()
         if (!settings.ready) return TalkReply("先到右上角的设置里填写火山引擎。")
         val soon = graph.settings.readSoonDays()
         val rows = graph.store.onShelf()
         val codes = ShelfCodes()
+        val kindOverrides = graph.kinds.load()
         val requestId = UUID.randomUUID().toString()
         val started = System.nanoTime()
         val reply = graph.reader.complete(
-            ShelfPrompt.text(history, focus, rows, today, soon, codes, LocalTime.now()),
+            ShelfPrompt.messages(history, focus, rows, today, soon, codes, LocalTime.now(), kindOverrides),
             requestId,
         ) { reasoning, content ->
             onPiece(reasoning, AgentReply.saySoFar(content))

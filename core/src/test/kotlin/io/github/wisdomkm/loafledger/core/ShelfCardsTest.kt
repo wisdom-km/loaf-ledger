@@ -61,6 +61,54 @@ class ShelfCardsTest {
     }
 
     @Test
+    fun aBroadInventoryQuestionDoesNotAttachEveryBatch() {
+        val many = (1..19).map { index ->
+            batch("id$index", "货$index", today.plusDays(index.toLong()).toString(), 1)
+        }
+        val say = many.joinToString(" ") { "${it.productName} ${it.quantity}个" }
+        val picked = ShelfCards.pick(emptyList(), say, many, "统计一下商品总库存", today, 3)
+        assertEquals(emptyList<String>(), picked.map { it.id })
+        assertEquals(true, ShelfCards.broadInventoryQuestion("统计一下商品总库存"))
+    }
+
+    @Test
+    fun aSmallInventoryStillShowsTheBatches() {
+        val say = rows.joinToString(" ") { "${it.productName} ${it.quantity}个" }
+        val picked = ShelfCards.pick(emptyList(), say, rows, "统计库存", today, 3)
+        assertEquals(listOf("pear16", "bread", "pear20", "pear25"), picked.map { it.id })
+    }
+
+    @Test
+    fun anExplicitShowOnAnInventoryQuestionKeepsThoseBatches() {
+        val say = "在架共 4 种、4 批、共 5 个。"
+        val picked = ShelfCards.pick(listOf("bread", "pear16"), say, rows, "统计一下商品总库存", today, 3)
+        assertEquals(listOf("pear16", "bread"), picked.map { it.id })
+    }
+
+    @Test
+    fun aNamedProductOrADueListIsNotCapped() {
+        val loaves = (0 until 8).map { index ->
+            batch("b$index", "桃李面包", today.plusDays(index.toLong()).toString(), 1)
+        }
+        val stock = ShelfCards.pick(
+            emptyList(),
+            "桃李面包有 8 批。",
+            loaves,
+            "桃李面包还有多少库存",
+            today,
+            3,
+        )
+        assertEquals(loaves.map { it.id }, stock.map { it.id })
+        val many = rows + (1..16).map { index ->
+            batch("extra$index", "货$index", today.plusDays(10L + index).toString(), 1)
+        }
+        val say = "要到期：桃李面包 2 个，徐园炖梨 1 个，都是明天到期。"
+        val due = ShelfCards.pick(emptyList(), say, many, "今天有哪些商品要过期", today, 3)
+        assertEquals(listOf("pear16", "bread"), due.map { it.id })
+        assertEquals(false, ShelfCards.broadInventoryQuestion("今天有哪些商品要过期"))
+    }
+
+    @Test
     fun aWriteWithAnEmptyShowReturnsNothingWhenFallbackIsOff() {
         val picked = ShelfCards.pick(emptyList(), "已改好。", rows, "改一下个数", today, 3, allowFallback = false)
         assertEquals(emptyList<String>(), picked.map { it.id })

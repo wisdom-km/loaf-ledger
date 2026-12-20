@@ -26,18 +26,43 @@ class LedgerDesk(
     val showBack: StateFlow<Boolean> = _showBack
     private val _pullReasons = MutableStateFlow<Map<String, String>>(emptyMap())
     val pullReasons: StateFlow<Map<String, String>> = _pullReasons
+    private val _productKinds = MutableStateFlow<Map<String, String>>(emptyMap())
+    val productKinds: StateFlow<Map<String, String>> = _productKinds
 
     suspend fun loadChrome() {
         val loaded = withContext(Dispatchers.IO) {
-            graph.settings.readShowSecondaryBack() to graph.pulls.load()
+            Triple(graph.settings.readShowSecondaryBack(), graph.pulls.load(), graph.kinds.load())
         }
         _showBack.value = loaded.first
         _pullReasons.value = loaded.second
+        _productKinds.value = loaded.third
     }
 
     fun reloadReasons() {
         scope.launch {
             _pullReasons.value = withContext(Dispatchers.IO) { graph.pulls.load() }
+        }
+    }
+
+    fun reloadKinds() {
+        scope.launch {
+            _productKinds.value = withContext(Dispatchers.IO) { graph.kinds.load() }
+        }
+    }
+
+    fun setProductKind(name: String, category: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { graph.kinds.put(name, category) }
+            _productKinds.value = withContext(Dispatchers.IO) { graph.kinds.load() }
+            message.value = "已归入「$category」"
+        }
+    }
+
+    fun clearProductKind(name: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { graph.kinds.forget(name) }
+            _productKinds.value = withContext(Dispatchers.IO) { graph.kinds.load() }
+            message.value = "已恢复自动分类"
         }
     }
 
@@ -92,6 +117,7 @@ class LedgerDesk(
             written
         }
         reloadReasons()
+        reloadKinds()
         return note
     }
 

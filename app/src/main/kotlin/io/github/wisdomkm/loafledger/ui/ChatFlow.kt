@@ -26,6 +26,7 @@ class ChatFlow(
     private val focusName: () -> String?,
     private val armNext: suspend () -> Unit,
     private val refresh: () -> Unit,
+    private val reloadKinds: () -> Unit,
 ) {
     private val talk = ShelfTalk(graph)
     private val ready = CompletableDeferred<Unit>()
@@ -36,6 +37,12 @@ class ChatFlow(
     val activeSessionId: StateFlow<String?> = _activeSessionId
     private val _chat = MutableStateFlow<List<ChatLine>>(emptyList())
     val chat: StateFlow<List<ChatLine>> = _chat
+    private val _draft = MutableStateFlow("")
+    val draft: StateFlow<String> = _draft
+
+    fun setDraft(text: String) {
+        _draft.value = text
+    }
 
     init {
         scope.launch {
@@ -93,6 +100,7 @@ class ChatFlow(
                 if (reply.actionsApplied > 0) {
                     armNext()
                     refresh()
+                    reloadKinds()
                 }
             } finally {
                 busy.value = false
