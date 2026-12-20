@@ -1,5 +1,7 @@
 package io.github.wisdomkm.loafledger.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.LedgerPreview
+import io.github.wisdomkm.loafledger.core.kernel.BackupFormat
 import io.github.wisdomkm.loafledger.core.kernel.BackupKeep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +30,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private const val SHARE_READY = "已准备好发送。密钥和聊天记录不在里面。"
+private const val SHARE_MISSING = "没有找到可分享的应用，可以改用保存到本机文件。"
 
 @Composable
 fun LedgerBackupCard(
@@ -42,28 +48,23 @@ fun LedgerBackupCard(
     var pending by remember { mutableStateOf<Pair<File, LedgerPreview>?>(null) }
     var snaps by remember { mutableStateOf<List<SnapRow>>(emptyList()) }
     var picking by remember { mutableStateOf(false) }
-    val exportZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val saveLoaf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        note = "正在打包账本…"
         scope.launch {
             busy = true
-            val temp = File(context.cacheDir, "ledger-export.zip")
-            val wrote = withContext(Dispatchers.IO) {
-                runCatching {
-                    exportBackup(temp)
-                    val out = context.contentResolver.openOutputStream(uri) ?: error("closed")
-                    out.use { stream -> temp.inputStream().use { it.copyTo(stream) } }
-                }.isSuccess
-            }
-            temp.delete()
-            note = if (wrote) "账本备份已导出。密钥不在里面。" else "没有导出成。"
+            note = writeExport(context, uri, exportBackup)
             busy = false
         }
     }
-    val openZip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        note = "正在读取备份，请稍候…"
         scope.launch {
             busy = true
-            val file = withContext(Dispatchers.IO) { runCatching { copyIn(context, uri) }.getOrNull() }
+            val file = withContext(Dispatchers.IO) {
+                runCatching { copyRestoreUri(context, uri, "restore") }.getOrNull()
+            }
             if (file == null) {
                 note = "这份备份读不出来。"
                 busy = false
@@ -74,6 +75,7 @@ fun LedgerBackupCard(
                 clearRestoreTemps(context)
                 note = "这份备份读不出来。"
             } else {
+                note = ""
                 pending = file to seen
             }
             busy = false
@@ -81,61 +83,79 @@ fun LedgerBackupCard(
     }
     Column(Modifier.fillMaxWidth()) {
         GroupedSectionCard(title = "数据备份与恢复") {
-        SettingsActionRow(
-            title = "导出账本备份",
-            subtitle = "账本与照片打包成 zip，文件名带当天日期",
-            accentTitle = true,
-            enabled = !busy,
-            onClick = {
-                if (!busy) {
-                    val day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
-                    exportZip.launch("loaf-ledger-$day.zip")
-                }
-            },
-        )
-        SettingsDivider()
-        SettingsActionRow(
-            title = "从外部备份恢复",
-            subtitle = "换上前先预览在架批次数，并备份当前账本",
-            enabled = !busy,
-            onClick = {
-                if (!busy) openZip.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-            },
-        )
-        SettingsDivider()
-        SettingsActionRow(
-            title = "从本机快照回退",
-            subtitle = "自动保留最近 5 天，可任选一份恢复",
-            enabled = !busy,
-            onClick = {
-                if (busy) return@SettingsActionRow
-                scope.launch {
-                    busy = true
-                    val loaded = withContext(Dispatchers.IO) {
-                        snapshots().mapNotNull { file ->
-                            val caption = BackupKeep.caption(file.name) ?: return@mapNotNull null
-                            val seen = runCatching { previewBackup(file) }.getOrElse { LedgerPreview(false) }
-                            SnapRow(file, caption, seen.onShelf, seen.total, seen.readable)
-                        }.sortedByDescending { BackupKeep.stampOf(it.file.name).orEmpty() }
+            SettingsActionRow(
+                title = "分享账本到新手机",
+                subtitle = "一键发微信或文件传输助手（含照片，不含密钥和聊天记录）",
+                accentTitle = true,
+                enabled = !busy,
+                onClick = {
+                    if (busy) return@SettingsActionRow
+                    scope.launch {
+                        busy = true
+                        note = "正在打包账本…"
+                        val packed = withContext(Dispatchers.IO) { packShare(context, exportBackup) }
+                        note = if (packed == null) "没有导出成。" else offerShare(context, packed)
+                        busy = false
                     }
-                    snaps = loaded
-                    if (loaded.isEmpty()) note = "还没有本机快照。" else picking = true
-                    busy = false
-                }
-            },
-        )
-        if (note.isNotBlank()) {
-            Text(
-                note,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                },
             )
-        }
+            SettingsDivider()
+            SettingsActionRow(
+                title = "保存到本机文件",
+                subtitle = "存成 .loaf 文件，方便传电脑或自留备份",
+                enabled = !busy,
+                onClick = {
+                    if (!busy) {
+                        val day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                        saveLoaf.launch(BackupFormat.exportName(day))
+                    }
+                },
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "从本机文件恢复",
+                subtitle = "选 .loaf 或旧 .zip 账本，换上前先预览数量",
+                enabled = !busy,
+                onClick = {
+                    if (!busy) {
+                        openBackup.launch(arrayOf("application/octet-stream", "application/zip", "*/*"))
+                    }
+                },
+            )
+            SettingsDivider()
+            SettingsActionRow(
+                title = "从本机快照回退",
+                subtitle = "自动保留最近 5 天，可任选一份恢复",
+                enabled = !busy,
+                onClick = {
+                    if (busy) return@SettingsActionRow
+                    scope.launch {
+                        busy = true
+                        val loaded = withContext(Dispatchers.IO) {
+                            snapshots().mapNotNull { file ->
+                                val caption = BackupKeep.caption(file.name) ?: return@mapNotNull null
+                                val seen = runCatching { previewBackup(file) }.getOrElse { LedgerPreview(false) }
+                                SnapRow(file, caption, seen.onShelf, seen.total, seen.readable)
+                            }.sortedByDescending { BackupKeep.stampOf(it.file.name).orEmpty() }
+                        }
+                        snaps = loaded
+                        if (loaded.isEmpty()) note = "还没有本机快照。" else picking = true
+                        busy = false
+                    }
+                },
+            )
+            if (note.isNotBlank()) {
+                Text(
+                    note,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
         }
         Text(
-            "导出含账本与照片；火山引擎密钥只留在本机，不会打进备份。",
+            "导出含账本、照片与下架原因；火山引擎密钥和小期聊天记录留在本机，不会打进备份。",
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
             color = LoafInk.InkMuted,
             fontSize = 12.sp,
@@ -148,6 +168,7 @@ fun LedgerBackupCard(
             onDismiss = { picking = false },
             onRestore = { file ->
                 picking = false
+                note = "正在恢复账本与照片，请勿退出…"
                 scope.launch {
                     busy = true
                     note = restoreBackup(file)
@@ -168,6 +189,7 @@ fun LedgerBackupCard(
             },
             onRestore = {
                 pending = null
+                note = "正在恢复账本与照片，请勿退出…"
                 scope.launch {
                     busy = true
                     note = restoreBackup(file)
@@ -179,17 +201,41 @@ fun LedgerBackupCard(
     }
 }
 
-private fun copyIn(context: Context, uri: Uri): File {
-    val dest = File(context.cacheDir, "restore-${System.currentTimeMillis()}.bin")
-    context.contentResolver.openInputStream(uri).use { input ->
-        if (input == null) error("empty")
-        dest.outputStream().use { input.copyTo(it) }
+private suspend fun writeExport(context: Context, uri: Uri, exportBackup: (File) -> Unit): String {
+    val temp = File(context.cacheDir, "ledger-export.loaf")
+    val wrote = withContext(Dispatchers.IO) {
+        runCatching {
+            exportBackup(temp)
+            val out = context.contentResolver.openOutputStream(uri) ?: error("closed")
+            out.use { stream -> temp.inputStream().use { it.copyTo(stream, 65536) } }
+        }.isSuccess
     }
-    return dest
+    temp.delete()
+    return if (wrote) "账本备份已导出。密钥和聊天记录不在里面。" else "没有导出成。"
 }
 
-private fun clearRestoreTemps(context: Context) {
-    context.cacheDir.listFiles()?.forEach { file ->
-        if (file.isFile && file.name.startsWith("restore-")) file.delete()
+private fun packShare(context: Context, exportBackup: (File) -> Unit): File? {
+    return runCatching {
+        val shareDir = File(context.cacheDir, "share")
+        shareDir.mkdirs()
+        shareDir.listFiles()?.forEach { old ->
+            if (old.isFile && old.name.endsWith(BackupFormat.EXTENSION)) old.delete()
+        }
+        val day = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+        val outFile = File(shareDir, BackupFormat.exportName(day))
+        exportBackup(outFile)
+        outFile
+    }.getOrNull()
+}
+
+private fun offerShare(context: Context, file: File): String {
+    val host = context as? Activity ?: return SHARE_MISSING
+    return try {
+        sendLedger(host, file)
+        SHARE_READY
+    } catch (missing: ActivityNotFoundException) {
+        SHARE_MISSING
+    } catch (error: Exception) {
+        if (error.message == null) SHARE_MISSING else SHARE_MISSING
     }
 }

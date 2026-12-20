@@ -2,13 +2,13 @@
 
 中文 · [English](README.en.md)
 
-A local Android ledger for one shop. The launcher name is 留期. This tree is 0.2.48 (versionCode 50). The published GitHub Release is v0.2.48. The lowest Android version stays 24. `java.time` is provided by desugar_jdk_libs 2.1.5.
+A local Android ledger for one shop. The launcher name is 留期. This tree is 0.2.53 (versionCode 55). The published GitHub Release is v0.2.53. The lowest Android version stays 24. `java.time` is provided by desugar_jdk_libs 2.1.5.
 
-店主用一台手机记下在架商品。入库先拍条码，新条码再拍正面和日期，核对后记进这台手机的 SQLite。同一条码用原来的品名。桌面上的名字是「留期」。这份源码是 0.2.48。GitHub Release 是 v0.2.48。
+店主用一台手机记下在架商品。入库先拍条码，新条码再拍正面和日期，核对后记进这台手机的 SQLite。同一条码用原来的品名。桌面上的名字是「留期」。这份源码是 0.2.53（versionCode 55）。GitHub Release 是 v0.2.53。
 
 许可证是 MIT。仓库公开。安装包里没有密钥。
 
-代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.48/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
+代码在 [`core`](core/) 和 [`app`](app/)。文档从 [`AGENTS.md`](AGENTS.md) 进入。安装包是 [loaf-ledger.apk](https://github.com/wisdom-km/loaf-ledger/releases/download/v0.2.53/loaf-ledger.apk)。怎么用在 [使用手册](docs/manual.md)。用过的技能在 [Skills](docs/skills.md)，来自 [agent-skills](https://github.com/wisdom-km/agent-skills)。Vibe Coding 的技术路线在 [技术路线](docs/vibe-coding.md)。
 
 ```mermaid
 flowchart TD
@@ -27,7 +27,7 @@ flowchart TD
 
 ## 安装
 
-已发布的调试包挂在 [Releases](https://github.com/wisdom-km/loaf-ledger/releases/tag/v0.2.48)，文件名 `loaf-ledger.apk`。当前发布是 v0.2.48（versionCode 50），14,882,056 字节，sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`。在已经装过的手机上覆盖安装。不要卸载，卸载会清掉这台手机上的账。安装包不进 Git。多日后台锁屏响铃压测、完整跨机换机恢复和火山引擎实呼未核实。
+已发布的调试包挂在 [Releases](https://github.com/wisdom-km/loaf-ledger/releases/tag/v0.2.53)，文件名 `loaf-ledger.apk`。当前发布是 v0.2.53（versionCode 55），14,915,268 字节，sha256 `87abcc5a9e8b2598b90d766a2346c15fe5aca6c0b8d2888a347a805fca1c20cc`。在已经装过的手机上覆盖安装。不要卸载，卸载会清掉这台手机上的账。安装包不进 Git。2026-12-20 店主已在 OPPO 真机覆盖安装并手测 0.2.49～0.2.53，小期回答速度与稳定性、发送后自动收起键盘与瞬时滚底、统一 16dp 气泡与内嵌思考区、`.loaf` 瘦身分享均确认满意。多日后台锁屏响铃压测仍未单独专项压测。上一版已发布的 v0.2.48 是 14,882,056 字节，sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`。
 
 2026-12-16 店主在真机用过 0.2.44，觉得没有问题。同一天又拍下了 0.2.45 的在架、分类抽屉、小期改名、月历和测试闹钟，图在下面。那些图不是 0.2.46，也不是 0.2.47，也不是 0.2.48。卡片折叠和历史抽屉这几张里没有打开。0.2.48 的真机点击、大字号、软键盘、锁屏响铃、跨机恢复和火山引擎实呼未核实。
 

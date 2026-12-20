@@ -1,17 +1,21 @@
 package io.github.wisdomkm.loafledger.adapters
 
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Bitmap
 import io.github.wisdomkm.loafledger.core.domain.LedgerPreview
+import io.github.wisdomkm.loafledger.core.domain.ShelfStatus
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
 import io.github.wisdomkm.loafledger.core.kernel.BackupFormat
 import io.github.wisdomkm.loafledger.core.kernel.BackupKeep
 import io.github.wisdomkm.loafledger.core.kernel.FileBackup
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -47,14 +51,24 @@ class LedgerFiles(
 
     fun exportZip(dest: File, requestId: String) {
         store.checkpoint()
-        val onShelf = store.onShelf().size
-        val total = store.all().size
+        val batches = store.all()
+        val onShelf = batches.count { it.status == ShelfStatus.ON_SHELF }
+        val total = batches.size
+        val paths = ArrayList<String>(batches.size * 3)
+        for (batch in batches) {
+            paths.add(batch.photoPath)
+            paths.add(batch.namePhotoPath)
+            paths.add(batch.barcodePhotoPath)
+        }
+        val needed = BackupFormat.referencedPhotoNames(paths)
         dest.parentFile?.mkdirs()
         ZipOutputStream(FileOutputStream(dest)).use { zip ->
+            zip.setLevel(Deflater.BEST_SPEED)
             putFile(zip, "loaf-ledger.db", database)
-            photos.listFiles()?.filter { it.isFile }?.forEach { photo ->
-                putFile(zip, "photos/${photo.name}", photo)
+            photos.listFiles()?.forEach { photo ->
+                if (photo.isFile && photo.name in needed) putPackedPhoto(zip, photo, requestId)
             }
+            putFile(zip, "pull-reasons.json", File(filesDir, "pull-reasons.json"))
         }
         log(
             LogLevel.INFO,
@@ -95,6 +109,7 @@ class LedgerFiles(
                     copyPhotos(file)
                     store.rebasePhotos(photos.absolutePath)
                     store.checkpoint()
+                    applyPullReasons(file, requestId)
                 } finally {
                     if (extracted.absolutePath != file.absolutePath && extracted.absolutePath != database.absolutePath) {
                         extracted.delete()
@@ -130,6 +145,26 @@ class LedgerFiles(
     private fun deleteSidecars() {
         File(database.path + "-wal").delete()
         File(database.path + "-shm").delete()
+    }
+
+    private fun applyPullReasons(source: File, requestId: String) {
+        if (!zipHeader(source)) return
+        try {
+            ZipFile(source).use { zip ->
+                val entry = zip.getEntry("pull-reasons.json") ?: return
+                if (entry.isDirectory) return
+                if (!filesDir.isDirectory && !filesDir.mkdirs()) error("PullReasonDir")
+                val tmp = File(filesDir, "pull-reasons.json.tmp")
+                zip.getInputStream(entry).use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                val dest = File(filesDir, "pull-reasons.json")
+                if (dest.exists() && !dest.delete()) error("PullReasonReplace")
+                if (!tmp.renameTo(dest)) error("PullReasonReplace")
+            }
+        } catch (error: Exception) {
+            log(LogLevel.ERROR, "pull_reason_failed", requestId, mapOf("cause" to error.javaClass.simpleName))
+        }
     }
 
     private fun copyPhotos(zipFile: File) {
@@ -216,6 +251,41 @@ class LedgerFiles(
         return db.rawQuery(sql, null).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
     }
 
+    private fun putPackedPhoto(zip: ZipOutputStream, photo: File, requestId: String) {
+        val entry = "photos/${photo.name}"
+        if (photo.length() <= PHOTO_PACK_LIMIT) {
+            putFile(zip, entry, photo)
+            return
+        }
+        val slim = runCatching { jpegBytesForZip(photo) }.onFailure { error ->
+            log(LogLevel.WARN, "ledger_photo_fallback", requestId, mapOf("cause" to error.javaClass.simpleName))
+        }.getOrNull()
+        if (slim == null) {
+            putFile(zip, entry, photo)
+            return
+        }
+        zip.putNextEntry(ZipEntry(entry))
+        zip.write(slim)
+        zip.closeEntry()
+    }
+
+    private fun jpegBytesForZip(photo: File): ByteArray {
+        val decoded = PhotoBitmap.decode(photo.absolutePath, 1600, Bitmap.Config.ARGB_8888) ?: error("Decode")
+        val turned = try {
+            PhotoBitmap.turn(decoded, photo.absolutePath)
+        } catch (error: Exception) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw error
+        }
+        return try {
+            val buffer = ByteArrayOutputStream()
+            if (!turned.compress(Bitmap.CompressFormat.JPEG, 82, buffer)) error("Compress")
+            buffer.toByteArray()
+        } finally {
+            if (!turned.isRecycled) turned.recycle()
+        }
+    }
+
     private fun putFile(zip: ZipOutputStream, name: String, file: File) {
         if (!file.isFile) return
         zip.putNextEntry(ZipEntry(name))
@@ -229,5 +299,6 @@ class LedgerFiles(
 
     private companion object {
         val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
+        const val PHOTO_PACK_LIMIT = 512 * 1024L
     }
 }

@@ -3,6 +3,7 @@ package io.github.wisdomkm.loafledger.assistant
 import io.github.wisdomkm.loafledger.core.domain.HomeBoard
 import io.github.wisdomkm.loafledger.core.domain.ShelfBands
 import io.github.wisdomkm.loafledger.core.domain.ShelfCodes
+import io.github.wisdomkm.loafledger.core.domain.ShelfDigest
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import io.github.wisdomkm.loafledger.core.domain.shelfTitle
 import java.time.LocalDate
@@ -32,7 +33,8 @@ object ShelfPrompt {
             }
         }
         val looking = if (focus.isNullOrBlank()) "没有特别盯着某一件。" else "用户正在看：$focus"
-        val talk = history.takeLast(8).joinToString("\n") { (mine, text) ->
+        val digest = ShelfDigest.summary(rows, today, soonDays)
+        val talk = ShelfDigest.cleanHistory(history, 8).joinToString("\n") { (mine, text) ->
             if (mine) "店主：$text" else "助手：$text"
         }
         return """
@@ -40,6 +42,8 @@ object ShelfPrompt {
             今天是 $today。现在是 $clock。$soonDays 天内算快要过期，再往后算未过期。状态只是按今天分组，店主指定了日期时，用到期日去比，不要用状态词代替。
             货架上另外分成：已过期、今天要下架（到期日是今天或明天）、明天要注意、三天内、更晚。一批货只在一个分组里。
             $looking
+            $digest
+            上面的统计和按品名汇总由程序精确算好，问总库存、种数或某品总数时直接采用这些数字，不要自己重新逐批加总，避免把批数当成种数。
             在架：
             $shelf
             只返回 JSON，不要写别的字：

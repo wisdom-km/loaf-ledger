@@ -1,6 +1,7 @@
 package io.github.wisdomkm.loafledger.core
 
 import io.github.wisdomkm.loafledger.core.kernel.BackupFormat
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,5 +20,25 @@ class BackupFormatTest {
         assertFalse(BackupFormat.isZipHeader("SQLite format 3".toByteArray()))
         assertFalse(BackupFormat.isZipHeader(byteArrayOf(0x50, 0x4B, 0x00, 0x00)))
         assertFalse(BackupFormat.isZipHeader(byteArrayOf(0x50, 0x4B)))
+    }
+
+    @Test
+    fun exportNameUsesLoafAndTheSameMagicAcceptsZipBytes() {
+        assertEquals("loaf-ledger-20261220.loaf", BackupFormat.exportName("20261220"))
+        assertEquals(".loaf", BackupFormat.EXTENSION)
+        val magic = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        assertTrue(BackupFormat.isZipHeader(magic))
+        assertTrue(BackupFormat.exportName("20261220").endsWith(BackupFormat.EXTENSION))
+        assertFalse(BackupFormat.exportName("20261220").endsWith(".zip"))
+    }
+
+    @Test
+    fun referencedPhotoNamesDropsBlanksAndKeepsTheLastSegment() {
+        assertEquals(emptySet<String>(), BackupFormat.referencedPhotoNames(emptyList()))
+        assertEquals(emptySet<String>(), BackupFormat.referencedPhotoNames(listOf("", "   ", "/", "\\")))
+        val android = "/data/user/0/io.github.wisdomkm.loafledger/files/photos/front.jpg"
+        val windows = "C:\\Users\\shop\\photos\\date.jpg"
+        val names = BackupFormat.referencedPhotoNames(listOf(android, windows, windows, "barcode.jpg"))
+        assertEquals(setOf("front.jpg", "date.jpg", "barcode.jpg"), names)
     }
 }

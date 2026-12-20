@@ -132,13 +132,15 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 | soon_window_saved | INFO | 保存几天内算快要过期。只记天数 |
 | same_date_added / same_date_merged / batch_revised | INFO | 再记一批，或改到期日和个数。只记 batch_id 和个数 |
 | revise_rejected / revise_missing | ERROR | 再记一批或修改被拒绝 |
-| agent_retry | WARN | 助手请求 HTTP 400，或还没拿到状态码就断开后，先去掉思考强度，仍不行再关掉深度思考。只记 `drop`、异常类名和耗时 |
+| agent_retry | WARN | 助手请求 HTTP 400，或还没拿到状态码就断开后，先去掉思考强度，仍不行再关掉深度思考。思考开着但 2xx 正文是空的，再记一条：`drop=thinking_empty`，并带 `finish_reason`、`reasoning_chars`、`duration_ms`。不因此永久关掉思考。不记正文和思维链 |
 | agent_failed | ERROR | 助手这一问没回来。只记 HTTP 码、异常类名和耗时 |
-| agent_done | INFO | 助手回合结束。只记动作条数、`thought` 是 true 还是 false，以及耗时。不记思维链、原话和品名 |
+| agent_empty | ERROR | 助手请求到了，正文仍是空的。只记 `finish_reason`、`reasoning_chars`、`gear`、`duration_ms`。不记正文、思维链、品名和密钥 |
+| agent_done | INFO | 助手回合结束。记动作条数、`thought`、耗时，以及 `finish_reason`、`content_chars`、`reasoning_chars`、`truncated`、`gear`。不记思维链、原话和品名 |
 | chat_store_failed | ERROR | 读写 `files/chats/sessions.json` 失败。只记 `cause`（异常类名），不记聊天正文、品名和密钥 |
 | secondary_back_saved | INFO | 保存「二级页显示返回按钮」。只记 `show` 是 true 还是 false |
-| pull_reason_failed | ERROR | 读写 `files/pull-reasons.json` 失败。只记 `cause`（异常类名），不记商品名、条码和批次内容 |
-| ledger_backup_exported | INFO | 自动快照或导出分享。`kind` 是 auto 或 share。分享再记 `on_shelf` 和 `total`。不记品名、条码和密钥 |
+| pull_reason_failed | ERROR | 读写 `files/pull-reasons.json` 失败，或从备份写回该文件失败。只记 `cause`（异常类名）。写回失败不回滚已经换上的账本。不记商品名、条码和批次内容 |
+| ledger_backup_exported | INFO | 自动快照或导出分享。`kind` 是 auto 或 share。分享包是 `.loaf`（仍按 zip 文件头识别），含数据库、仍被批次引用的照片和已有的 `pull-reasons.json`，不含聊天记录和密钥。超过 512 KB 的照片只在包内按长边 1600、JPEG 82 重写，本机原图不改。压缩级别是 BEST_SPEED。分享再记 `on_shelf` 和 `total`。不记品名和条码 |
+| ledger_photo_fallback | WARN | 某张超过 512 KB 的照片打进 `.loaf` 时解码或压缩失败，改写磁盘原字节。只记 `cause`（异常类名）。不记路径、品名和条码 |
 | ledger_backup_restored | INFO | 店主确认后换上备份。只记 `on_shelf` 和 `total` |
 | ledger_backup_failed | ERROR | 备份读不出或换上失败。只记 `cause`（unreadable 或异常类名） |
 
@@ -146,7 +148,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 日志去哪：Logcat 标签 `LoafLedger` 仍在调用线程写。文件写到 `files/logs/loaf-ledger-YYYY-MM-DD.log`，由单线程队列异步落盘。只留今天和昨天（`LogRetention`，`keepDays = 2`）。启动或跨日写第一条时，删掉更早的日期文件，并删掉旧版留下的 `loaf-ledger.log` 和 `loaf-ledger.log.1`。单日超过 512KB 时截断，留下尾部最近 256KB 的完整行。谁看：开发和店主导出的那份文件。导出把昨天和今天按时间接成一份。保留多久：2 天。
 
-这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。回答写了具体日期但架上没有那一天时返回空列表，不再退回其他日期的同品名。只含下架动作的回合不挂卡片。其他写操作只展示 show 里仍在架上的批次。0.2.40 的界面用暖白圆角卡、1dp 暖灰描边和统一字号，色板在 `Theme.kt`。0.2.41 底栏是暖驼 Dock，店主看到的助手改叫小期。对话气泡颜色存在 DataStore `ark_settings`，不进数据库。会话和问答在 `ChatFlow`，落盘在 `ChatStore`。只是提问不再重排闹钟，改过货才 `armNext`。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。0.2.46 的画面按本机 Stitch 稿译成 Compose，权威色板在 `Theme.kt` 的 `LoafInk`。运行时不加载网页稿和外网字体。下架原因由 `PullReasonFile` 写入 `files/pull-reasons.json`。0.2.47 补上第 17 到 19 屏：今天要下架、默认新货提醒时间、从本机快照回退。三张都走 `LedgerSheet`。到期徽章的倒计时文案在 `ExpiryMarks`，颜色仍按在架分组。0.2.48 去掉在架顶部的「需下架」「临期」胶囊，左上角只留「在架共 N 件」。日历圆点用 `CalOverdue`、`CalExpiry`、`CalRemind`，不改徽章文字色。小期气泡圆角在 `ChatBubbles`。提示词在今天之后写上当前钟点。
+这一版的拆分：入库流程在 `CaptureFlow`（正面品名与日期并行），提醒弹窗在 `ReminderFlow`，改个数、下架、放回架上、换照片在 `ShelfWrites`。助手提示词和短编号在 `ShelfPrompt` / `ShelfCodes`，动作落地在 `ShelfActionApplier`。回答下的卡片由 `ShelfCards` 挑选：问到期、过期、临期或下架时去掉更晚的批次；只有模型没给出 show、回答里写了具体日期时，才再按那个日期收窄。回答写了具体日期但架上没有那一天时返回空列表，不再退回其他日期的同品名。只含下架动作的回合不挂卡片。其他写操作只展示 show 里仍在架上的批次。0.2.40 的界面用暖白圆角卡、1dp 暖灰描边和统一字号，色板在 `Theme.kt`。0.2.41 底栏是暖驼 Dock，店主看到的助手改叫小期。对话气泡颜色存在 DataStore `ark_settings`，不进数据库。会话和问答在 `ChatFlow`，落盘在 `ChatStore`。只是提问不再重排闹钟，改过货才 `armNext`。2026-12-16 店主在真机用过 0.2.44，觉得没有问题。流式解析在 `ArkStream`，降级缓存在 `ArkCapability`（HTTP 400 才记住关思考；单次断网不写入永久缓存。拍照路径若关思考被拒，记 `skipThinkingOff`）。设置页账本卡片在 `LedgerBackupCard`。启动备份失败记 `ledger_backup_failed`，`request_id` 新生成，`cause` 只记异常类名。0.2.46 的画面按本机 Stitch 稿译成 Compose，权威色板在 `Theme.kt` 的 `LoafInk`。运行时不加载网页稿和外网字体。下架原因由 `PullReasonFile` 写入 `files/pull-reasons.json`。0.2.47 补上第 17 到 19 屏：今天要下架、默认新货提醒时间、从本机快照回退。三张都走 `LedgerSheet`。到期徽章的倒计时文案在 `ExpiryMarks`，颜色仍按在架分组。0.2.48 去掉在架顶部的「需下架」「临期」胶囊，左上角只留「在架共 N 件」。日历圆点用 `CalOverdue`、`CalExpiry`、`CalRemind`，不改徽章文字色。小期气泡圆角在 `ChatBubbles`。提示词在今天之后写上当前钟点。0.2.49 把思考档输出上限改为 4096 / 6144 / 8192，关思考兜底为 3072。`ArkStream` 在空 delta 之前读取 `finish_reason`。思考烧光正文时只对这一问关掉思考再请求一次。截断的 `say` 由 `AgentReply` 解包，`ShelfTalk` 不执行半截动作。`ShelfDigest` 把种数、批数和按品名合计写进提示词，并丢掉历史里的失败句和未闭合 JSON。0.2.50 把思考折叠和思考正文放进 `ChatBubbles` 的同一张回答气泡，底色仍走 `ChatPalette`。发送、快捷问句、顶栏、手指拖拽和轻点列表会清掉焦点并收起软键盘。程序滚底不收键盘。思考结束后再展开从第一行看。0.2.51 把小期气泡改成四角相同的 16dp 圆角。导出文件名是 `BackupFormat.exportName`，后缀 `.loaf`，内容仍是 zip：数据库、`photos/` 和可选的 `pull-reasons.json`。不写入 `sessions.json` 和 DataStore。另一台手机用 `ACTION_VIEW` 或 `ACTION_SEND` 打开后，先 `preview`，确认才 `restore`。旧 `.zip` 和 `.db` 仍只看文件头。数据库仍是第 5 版。已随 GitHub Release v0.2.53 一并提交并发布。0.2.52 的 `exportZip` 用 `BackupFormat.referencedPhotoNames` 只打包批次仍引用的文件名。`ZipOutputStream` 设为 `BEST_SPEED`。超过 512 KB 的条目在包内用 `PhotoBitmap.decode`（长边 1600）和 `PhotoBitmap.turn` 写成 JPEG 82，失败则回写原字节并记 `ledger_photo_fallback`。本机 `files/photos/` 不删不改。外部打开时 `IncomingBackupHost` 用不可关闭的进度对话框；读不出时用「无法导入」。设置页保存、读取和两处恢复先写进度句。拷贝缓冲是 64 KB。数据库仍是第 5 版。已随 GitHub Release v0.2.53 一并提交并发布。0.2.53 的小期自动滚底改看 `WindowInsets.ime` 的像素高度和 `LazyListState.layoutInfo.viewportSize.height`。消息变长、会话切换、贴着底部，或键盘与底栏改变可视高度时，只要 `collectIsDraggedAsState` 不是手指拖拽，就 `scrollToItem` 到末尾锚点。`WaitingLine` 与 `ThoughtBlock` 顶部胶囊共用 14dp 外间距、10dp 圆角和 12sp 字。数据库仍是第 5 版。已随 GitHub Release v0.2.53 提交并发布。2026-12-20 店主已在 OPPO 真机覆盖安装并手测 0.2.49～0.2.53，小期回答速度与稳定性、发送后自动收起键盘与瞬时滚底、统一 16dp 气泡与内嵌思考区、`.loaf` 瘦身分享均确认满意。多日后台锁屏响铃压测仍未单独专项压测。列表末尾锚点用来把高气泡滚到底。数据库仍是第 5 版。已随 GitHub Release v0.2.53 一并提交并发布。2026-12-20 店主确认发送后自动收起键盘满意。多日后台锁屏响铃压测仍未单独专项压测。
 
 到期闹钟在 `AlarmRingService`（前台服务，类型 mediaPlayback）。渠道 `due-ring-v2` 的声音和震动留空，循环播放由服务里的 `MediaPlayer`（`USAGE_ALARM`）和 `Vibrator`（`AlarmRing.VIBRATE_PULSE`）负责。锁屏页是 `AlarmActivity`，页面底色跟主题走，只通过 Intent 让服务停止或稍后响。应用在前台且正在响时，`MainActivity` 拉起闹钟页，并在顶上留一条可点的横幅。60 秒无人操作会停；非测试且还能稍后时，只排下一波，这一波走 `setAlarmClock`，并记 `reminder_scheduled`（含 `wave`）。真正排上才记 `alarm_snoozed`。错过提醒用通知 id 2，测试超时不发这一条。正在响的前台通知 id 是 3。服务拉不起来时改发高优先级通知，渠道 id 以 `due-ring-fallback-` 开头，这一条带系统铃声和全屏 Intent。测试闹钟不读写账本，令牌只领一次，避免 5 秒测试拉起两次。设置页 `AlarmCheckCard` 可以 5 秒后试响，并按 `AlarmGuide` 列出小米或 OPPO 的权限步骤。多日后台锁屏响铃压测和厂商页面仍待专项核实。
 
@@ -156,7 +158,7 @@ request_id 在拍照后的确认流程开始时生成，识别和入库共用它
 
 - core：规则、分组、日期、回复解析、日志脱敏、文件拷回、依赖方向。不渲染界面。
 - 适配器契约：SQLite 和火山引擎这一版没有自动化契约测试。未核实。
-- 界面和真机：2026-12-15 覆盖安装 0.2.38，旧账本还在。在架搜索、七类面板、步进器、悬浮提示、已下架入口、助手查到期卡片已简单手测。2026-12-16 的截图是 0.2.45。0.2.48 的真机点击、大字号、软键盘、小米/OPPO 锁屏响铃、完整跨机换机恢复、火山引擎实呼未核实。
+- 界面和真机：2026-12-15 覆盖安装 0.2.38，旧账本还在。在架搜索、七类面板、步进器、悬浮提示、已下架入口、助手查到期卡片已简单手测。2026-12-16 的截图是 0.2.45。0.2.48 的真机点击、大字号、软键盘、小米/OPPO 锁屏响铃、完整跨机换机恢复、火山引擎实呼未核实。2026-12-20 店主已在 OPPO 真机覆盖安装并手测 0.2.49～0.2.53，小期回答速度与稳定性、发送后自动收起键盘与瞬时滚底、统一 16dp 气泡与内嵌思考区、`.loaf` 瘦身分享均确认满意。多日后台锁屏响铃压测仍未单独专项压测。
 
 ## CI
 
