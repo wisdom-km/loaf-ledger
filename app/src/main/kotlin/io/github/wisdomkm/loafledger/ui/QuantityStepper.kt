@@ -1,6 +1,10 @@
 package io.github.wisdomkm.loafledger.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,14 +85,27 @@ fun QuantityStepper(
 
 @Composable
 private fun StepGlyph(symbol: String, onClick: () -> Unit, width: Dp, symbolSize: TextUnit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.82f else 1f,
+        animationSpec = tween(durationMillis = 80),
+        label = "stepper-glyph-scale",
+    )
     Box(
         Modifier
             .heightIn(min = 44.dp)
             .widthIn(min = width)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = LoafInk.Ink, fontSize = symbolSize, fontWeight = FontWeight.Medium)
+        Text(
+            symbol,
+            color = LoafInk.Ink.copy(alpha = if (pressed) 0.42f else 1f),
+            fontSize = symbolSize,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.graphicsLayer(scaleX = scale, scaleY = scale),
+        )
     }
 }
 

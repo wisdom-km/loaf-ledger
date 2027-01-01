@@ -33,28 +33,6 @@ object ReplyFormat {
         return blocks
     }
 
-    /** Clean plain text for one-tap clipboard copy: no ** / ### markers, bullets stay single-line. */
-    fun plainText(raw: String): String {
-        val blocks = parse(raw)
-        if (blocks.isEmpty()) return raw.trim()
-        val lines = ArrayList<String>(blocks.size)
-        for (block in blocks) {
-            when (block) {
-                ReplyBlock.Spacer -> if (lines.isNotEmpty() && lines.last().isNotEmpty()) lines += ""
-                ReplyBlock.Divider -> lines += "———"
-                is ReplyBlock.Heading -> lines += joined(block.spans)
-                is ReplyBlock.Bullet -> lines += "• ${joined(block.spans)}"
-                is ReplyBlock.Numbered -> lines += "${block.number}. ${joined(block.spans)}"
-                is ReplyBlock.Quote -> lines += joined(block.spans)
-                is ReplyBlock.Paragraph -> lines += joined(block.spans)
-            }
-        }
-        while (lines.isNotEmpty() && lines.last().isEmpty()) lines.removeAt(lines.lastIndex)
-        return lines.joinToString("\n")
-    }
-
-    private fun joined(spans: List<ReplySpan>): String = spans.joinToString("") { it.text }
-
     private fun blockOf(line: String): ReplyBlock? {
         if (line == "---" || line == "***" || line == "———") return ReplyBlock.Divider
         quoteBody(line)?.let { return spanned(it) { ReplyBlock.Quote(it) } }

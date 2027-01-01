@@ -83,7 +83,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：个数旁边的「− 数量 +」看起来比稿子肥；底栏图标附近，看着能点的边缘点了没反应。
 - **专业术语**：最小触控目标（Minimum Touch Target，本项目用 44dp）和视觉尺寸解耦；`drawBehind`。
 - **根因**：把胶囊的绘制高度直接写成触控高度，视觉就会偏胖。把 `.padding` 放在 `.clickable` 外面，点到内边距时点不中。
-- **标准解法与本项目落点**：步进器热区保持 `heightIn(min = 44.dp)`，浅色胶囊用 `drawBehind` 画在中间，卡片上的视觉高度是 30dp。落点：`QuantityStepper.kt`。底栏每个入口先 `.clickable`，再 `.padding(vertical = 6.dp)`，热区含住视觉边距。落点：`MainActivity.kt`。
+- **标准解法与本项目落点**：步进器热区保持 `heightIn(min = 44.dp)`，浅色胶囊用 `drawBehind` 画在中间，卡片上的视觉高度是 30dp；同时给 `StepGlyph` 显式传 `indication = null` 关掉溢出的默认 44dp 矩形灰色水波纹图层，改用按下时纯字形微缩放（`0.82f`）和透明度变化（`0.42f`），既无多余图层又有细腻按压手感。落点：`QuantityStepper.kt`。底栏每个入口先 `.clickable`，再 `.padding(vertical = 6.dp)`，热区含住视觉边距。落点：`MainActivity.kt`。
 
 ### 大字号裁切、单行截断、气泡圆角割裂
 
@@ -145,10 +145,10 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 
 ### 对话气泡里的文字完全无法选中或复制
 
-- **现象**：发给小期的话，以及小期回复的正文和思考过程，长按没有反应，一个字也复制不出来。
-- **专业术语**：Jetpack Compose 默认不可选文本（Non-selectable `Text`）；选区容器（`SelectionContainer` / `DisableSelection`）；双轨复制（One-tap Clean Copy + Post-stream Free Selection）；剪贴板（`ClipboardManager`）。
+- **现象**：发给小期的话，以及小期回复的正文和思考过程，长按没有反应，一个字也复制不出来。若为了图省事在每条气泡下面常驻挂一个「复制」文字按钮，真机上（尤其短句「你好」下面）会显得杂乱。
+- **专业术语**：Jetpack Compose 默认不可选文本（Non-selectable `Text`）；选区容器（`SelectionContainer` / `DisableSelection`）；静默原生选区（Native Selection Without Exposed Button Chrome）。
 - **根因**：Compose 的 `Text()` 与 Web 段落相反，默认完全不可选。全项目原本只在设置页日志处包了 `SelectionContainer`，小期气泡全是裸 `Text()`；且回复里的 `•` / `1.` 与正文分属两个 `Text`，直接套选区还容易在流式 70ms 刷新时打断手柄或复制成 `•\n内容`。
-- **标准解法与本项目落点**：双轨复制——① 用户气泡和流式结束后的 AI 气泡下方提供「复制」按钮，一键写入 `ReplyFormat.plainText` 干净纯文本（剥除 `**` / `###`，列表单行化，显示 1.5 秒「已复制 ✓」）；② 流式结束后对正文和思考正文包 `SelectionContainer`，列表符号加 `DisableSelection`，抬头、折叠钮、商品卡放选区外。落点：`ChatBubbles.kt`、`ReplyText.kt`、`ReplyFormat.kt`。v0.2.58 已补单测与构建，真机未核实。
+- **标准解法与本项目落点**：去掉常驻外露的「复制」按钮，保持对话气泡干净留白；给用户气泡、流式结束后（`!line.live`）的 AI 正文与展开后的思考过程包 `SelectionContainer`，长按即可划词并调出系统「复制 / 全选」栏；列表项前的 `•` 和序号用 `DisableSelection` 隔离，抬头、折叠钮、商品卡放选区外。落点：`ChatBubbles.kt`、`ReplyText.kt`。v0.2.58 待真机复核。
 
 ## 二、大模型（LLM）与思考模式（Reasoning Model）集成
 
