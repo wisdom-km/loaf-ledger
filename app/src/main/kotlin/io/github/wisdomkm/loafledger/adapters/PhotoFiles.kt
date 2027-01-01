@@ -60,6 +60,8 @@ class PhotoFiles(private val root: File) {
             if (now - file.lastModified() <= STALE_MS) return@forEach
             val name = file.name
             val temp = name == "ledger-export.zip" || name == "ledger-export.loaf" ||
+                (name.startsWith("ledger-preview") && name.endsWith(".db")) ||
+                (name.startsWith("ledger-snap") && name.endsWith(".db")) ||
                 (name.startsWith("restore-") && name.endsWith(".bin")) ||
                 (name.endsWith(".jpg") && (name.startsWith("capture-") || name.startsWith("pick-")))
             if (temp) file.delete()

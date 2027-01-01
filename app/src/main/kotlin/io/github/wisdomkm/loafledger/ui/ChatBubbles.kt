@@ -1,5 +1,8 @@
 package io.github.wisdomkm.loafledger.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -21,12 +24,18 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,11 +44,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wisdomkm.loafledger.core.domain.ChatPalette
+import io.github.wisdomkm.loafledger.core.domain.ReplyFormat
+import kotlinx.coroutines.delay
 
 val UserBubbleShape = RoundedCornerShape(16.dp)
 
@@ -63,19 +75,23 @@ fun ChatTurn(
 @Composable
 private fun UserBubble(text: String, userBubble: String) {
     val paint = userBubblePaint(userBubble)
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(start = 52.dp),
-        horizontalArrangement = Arrangement.End,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Surface(shape = UserBubbleShape, color = paint.fill, contentColor = paint.ink) {
-            Text(
-                text,
-                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                color = paint.ink,
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-            )
+            SelectionContainer {
+                Text(
+                    text,
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = paint.ink,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
         }
+        CopyActionButton(textToCopy = text)
     }
 }
 
@@ -113,16 +129,23 @@ private fun ReplyBubble(
                             ThoughtBlock(line, fill, showBody, showCards, onToggleThought)
                         }
                         if (showBody) {
-                            FormattedReplyBody(
-                                line.text,
-                                paint.ink,
-                                topPadding = if (hasThought && !line.thoughtOpen) 6.dp else 10.dp,
-                            )
+                            val top = if (hasThought && !line.thoughtOpen) 6.dp else 10.dp
+                            if (line.live) {
+                                FormattedReplyBody(line.text, paint.ink, topPadding = top)
+                            } else {
+                                SelectionContainer {
+                                    FormattedReplyBody(line.text, paint.ink, topPadding = top)
+                                }
+                            }
                         }
                         if (showCards) CollapsibleGoodsCards(line.cards, onOpen)
                     }
                 }
             }
+        }
+        if (!line.live && showBody) {
+            val copyText = remember(line.text) { ReplyFormat.plainText(line.text) }
+            CopyActionButton(textToCopy = copyText)
         }
     }
 }
@@ -249,12 +272,23 @@ private fun ThoughtPane(text: String, fill: Color, live: Boolean) {
                 .verticalScroll(scroll)
                 .padding(start = 10.dp, top = 2.dp, bottom = 4.dp),
         ) {
-            Text(
-                text,
-                color = LoafInk.InkMuted.copy(alpha = 0.88f),
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-            )
+            if (live) {
+                Text(
+                    text,
+                    color = LoafInk.InkMuted.copy(alpha = 0.88f),
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                )
+            } else {
+                SelectionContainer {
+                    Text(
+                        text,
+                        color = LoafInk.InkMuted.copy(alpha = 0.88f),
+                        fontSize = 12.5.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+            }
         }
         if (scroll.canScrollForward) {
             Box(
@@ -272,4 +306,40 @@ private fun thoughtCaption(line: ChatLine): String = when {
     line.live -> "思考中…"
     line.thoughtSeconds > 0 -> "已思考 ${line.thoughtSeconds}秒"
     else -> "已思考"
+}
+
+@Composable
+private fun CopyActionButton(textToCopy: String) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tick) {
+        if (tick == 0) return@LaunchedEffect
+        copied = true
+        delay(1500)
+        copied = false
+    }
+    Box(
+        Modifier
+            .heightIn(min = 32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable {
+                copyTextToClipboard(context, textToCopy)
+                tick += 1
+            }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (copied) "已复制 ✓" else "复制",
+            color = if (copied) LoafInk.CrustPrimary else LoafInk.InkMuted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+private fun copyTextToClipboard(context: Context, text: String) {
+    val manager = context.getSystemService(ClipboardManager::class.java) ?: return
+    manager.setPrimaryClip(ClipData.newPlainText("loaf-chat", text))
 }

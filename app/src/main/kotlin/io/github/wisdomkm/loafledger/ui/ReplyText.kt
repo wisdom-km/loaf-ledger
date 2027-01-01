@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +46,7 @@ import io.github.wisdomkm.loafledger.core.domain.ReplySpan
 
 @Composable
 fun FormattedReplyBody(text: String, ink: Color, topPadding: Dp = 10.dp) {
-    val blocks = ReplyFormat.parse(text)
+    val blocks = remember(text) { ReplyFormat.parse(text) }
     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = topPadding, bottom = 10.dp)) {
         blocks.forEachIndexed { index, block ->
             when (block) {
@@ -67,13 +68,15 @@ fun FormattedReplyBody(text: String, ink: Color, topPadding: Dp = 10.dp) {
                     Modifier.padding(bottom = 5.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        "•",
-                        color = LoafInk.CrustPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp,
-                    )
+                    DisableSelection {
+                        Text(
+                            "•",
+                            color = LoafInk.CrustPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 22.sp,
+                        )
+                    }
                     Spacer(Modifier.width(7.dp))
                     Text(
                         annotated(block.spans, ink),
@@ -88,19 +91,21 @@ fun FormattedReplyBody(text: String, ink: Color, topPadding: Dp = 10.dp) {
                     Modifier.padding(bottom = 5.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Text(
-                        "${block.number}.",
-                        color = LoafInk.CrustPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp,
-                        style = TextStyle(
+                    DisableSelection {
+                        Text(
+                            "${block.number}.",
+                            color = LoafInk.CrustPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 22.sp,
-                        ).tabular(),
-                        modifier = Modifier.widthIn(min = 20.dp),
-                    )
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 22.sp,
+                            ).tabular(),
+                            modifier = Modifier.widthIn(min = 20.dp),
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
                     Text(
                         annotated(block.spans, ink),

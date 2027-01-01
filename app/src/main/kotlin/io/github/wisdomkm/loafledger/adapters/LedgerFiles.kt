@@ -13,6 +13,8 @@ import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.Deflater
@@ -22,12 +24,14 @@ import java.util.zip.ZipOutputStream
 
 class LedgerFiles(
     private val filesDir: File,
+    private val cacheDir: File,
     private val database: File,
     private val store: SqliteBatchStore,
     private val logger: AppLogger,
 ) {
     private val backups = File(filesDir, "backups")
     private val photos = File(filesDir, "photos")
+    private val thumbs = File(filesDir, "thumbs")
 
     fun ensureAuto(requestId: String) {
         backups.mkdirs()
@@ -50,33 +54,43 @@ class LedgerFiles(
     }
 
     fun exportZip(dest: File, requestId: String) {
-        store.checkpoint()
-        val batches = store.all()
-        val onShelf = batches.count { it.status == ShelfStatus.ON_SHELF }
-        val total = batches.size
-        val paths = ArrayList<String>(batches.size * 3)
-        for (batch in batches) {
-            paths.add(batch.photoPath)
-            paths.add(batch.namePhotoPath)
-            paths.add(batch.barcodePhotoPath)
-        }
-        val needed = BackupFormat.referencedPhotoNames(paths)
-        dest.parentFile?.mkdirs()
-        ZipOutputStream(FileOutputStream(dest)).use { zip ->
-            zip.setLevel(Deflater.BEST_SPEED)
-            putFile(zip, "loaf-ledger.db", database)
-            photos.listFiles()?.forEach { photo ->
-                if (photo.isFile && photo.name in needed) putPackedPhoto(zip, photo, requestId)
+        cacheDir.mkdirs()
+        val dbSnap = File.createTempFile("ledger-snap", ".db", cacheDir)
+        try {
+            val batches = store.withExclusiveLock {
+                store.checkpoint()
+                val all = store.all()
+                FileBackup.exportFile(database, dbSnap)
+                all
             }
-            putFile(zip, "pull-reasons.json", File(filesDir, "pull-reasons.json"))
-            putFile(zip, "product-kinds.json", File(filesDir, "product-kinds.json"))
+            val onShelf = batches.count { it.status == ShelfStatus.ON_SHELF }
+            val total = batches.size
+            val paths = ArrayList<String>(batches.size * 3)
+            for (batch in batches) {
+                paths.add(batch.photoPath)
+                paths.add(batch.namePhotoPath)
+                paths.add(batch.barcodePhotoPath)
+            }
+            val needed = BackupFormat.referencedPhotoNames(paths)
+            dest.parentFile?.mkdirs()
+            ZipOutputStream(FileOutputStream(dest)).use { zip ->
+                zip.setLevel(Deflater.BEST_SPEED)
+                putFile(zip, "loaf-ledger.db", dbSnap)
+                photos.listFiles()?.forEach { photo ->
+                    if (photo.isFile && photo.name in needed) putPackedPhoto(zip, photo, requestId)
+                }
+                putFile(zip, "pull-reasons.json", File(filesDir, "pull-reasons.json"))
+                putFile(zip, "product-kinds.json", File(filesDir, "product-kinds.json"))
+            }
+            log(
+                LogLevel.INFO,
+                "ledger_backup_exported",
+                requestId,
+                mapOf("kind" to "share", "on_shelf" to onShelf.toString(), "total" to total.toString()),
+            )
+        } finally {
+            dbSnap.delete()
         }
-        log(
-            LogLevel.INFO,
-            "ledger_backup_exported",
-            requestId,
-            mapOf("kind" to "share", "on_shelf" to onShelf.toString(), "total" to total.toString()),
-        )
     }
 
     fun preview(file: File): LedgerPreview {
@@ -98,7 +112,7 @@ class LedgerFiles(
         return store.withExclusiveLock {
             try {
                 backups.mkdirs()
-                copyDatabase(safety)
+                copyDatabaseLocked(safety)
                 BackupKeep.dropBefores(backups.list()?.toList().orEmpty()).forEach { name ->
                     File(backups, name).delete()
                 }
@@ -108,6 +122,7 @@ class LedgerFiles(
                     deleteSidecars()
                     FileBackup.restoreFile(extracted, database)
                     copyPhotos(file)
+                    clearThumbs()
                     store.rebasePhotos(photos.absolutePath)
                     store.checkpoint()
                     applySidecarJson(file, "pull-reasons.json", requestId, "pull_reason_failed")
@@ -140,6 +155,10 @@ class LedgerFiles(
     }
 
     private fun copyDatabase(dest: File) {
+        store.withExclusiveLock { copyDatabaseLocked(dest) }
+    }
+
+    private fun copyDatabaseLocked(dest: File) {
         store.checkpoint()
         FileBackup.exportFile(database, dest)
     }
@@ -149,20 +168,20 @@ class LedgerFiles(
         File(database.path + "-shm").delete()
     }
 
+    private fun clearThumbs() {
+        thumbs.listFiles()?.forEach { file -> if (file.isFile) file.delete() }
+    }
+
     private fun applySidecarJson(source: File, filename: String, requestId: String, event: String) {
         if (!zipHeader(source)) return
         try {
             ZipFile(source).use { zip ->
                 val entry = zip.getEntry(filename) ?: return
                 if (entry.isDirectory) return
-                if (!filesDir.isDirectory && !filesDir.mkdirs()) error("SidecarDir")
-                val tmp = File(filesDir, "$filename.tmp")
-                zip.getInputStream(entry).use { input ->
-                    tmp.outputStream().use { output -> input.copyTo(output) }
-                }
                 val dest = File(filesDir, filename)
-                if (dest.exists() && !dest.delete()) error("SidecarReplace")
-                if (!tmp.renameTo(dest)) error("SidecarReplace")
+                FileBackup.replaceAtomic(dest) { output ->
+                    zip.getInputStream(entry).use { input -> copyCapped(input, output, MAX_SIDECAR_BYTES) }
+                }
             }
         } catch (error: Exception) {
             log(LogLevel.ERROR, event, requestId, mapOf("cause" to error.javaClass.simpleName))
@@ -173,6 +192,7 @@ class LedgerFiles(
         if (!zipHeader(zipFile)) return
         photos.mkdirs()
         try {
+            var remaining = MAX_PHOTOS_BYTES
             ZipFile(zipFile).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
@@ -181,9 +201,10 @@ class LedgerFiles(
                     if (!entryName.startsWith("photos/") || entry.isDirectory || entryName.contains("..")) continue
                     val name = entryName.substringAfterLast('/')
                     if (name.isBlank()) continue
-                    zip.getInputStream(entry).use { input ->
-                        File(photos, name).outputStream().use { output -> input.copyTo(output) }
+                    val wrote = zip.getInputStream(entry).use { input ->
+                        File(photos, name).outputStream().use { output -> copyCapped(input, output, remaining) }
                     }
+                    remaining -= wrote
                 }
             }
         } catch (error: Exception) {
@@ -195,12 +216,13 @@ class LedgerFiles(
         if (!file.isFile) return null
         if (!zipHeader(file)) return file
         return try {
+            cacheDir.mkdirs()
             ZipFile(file).use { zip ->
                 val entry = zip.getEntry("loaf-ledger.db") ?: return@use null
-                val temp = File.createTempFile("ledger-preview", ".db", filesDir)
+                val temp = File.createTempFile("ledger-preview", ".db", cacheDir)
                 try {
                     zip.getInputStream(entry).use { input ->
-                        temp.outputStream().use { output -> input.copyTo(output) }
+                        temp.outputStream().use { output -> copyCapped(input, output, MAX_DB_BYTES) }
                     }
                     temp
                 } catch (error: Exception) {
@@ -211,6 +233,19 @@ class LedgerFiles(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun copyCapped(input: InputStream, output: OutputStream, maxBytes: Long): Long {
+        val buf = ByteArray(FileBackup.BUFFER_BYTES)
+        var total = 0L
+        while (true) {
+            val read = input.read(buf)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) error("BackupTooLarge")
+            output.write(buf, 0, read)
+        }
+        return total
     }
 
     private fun zipHeader(file: File): Boolean {
@@ -233,6 +268,8 @@ class LedgerFiles(
                     if (!cursor.moveToFirst()) "" else cursor.getString(0)
                 }
                 if (!check.equals("ok", ignoreCase = true)) return LedgerPreview(readable = false)
+                val version = count(opened, "PRAGMA user_version")
+                if (version !in 1..MAX_SCHEMA_VERSION) return LedgerPreview(readable = false)
                 val tables = mutableSetOf<String>()
                 opened.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { cursor ->
                     while (cursor.moveToNext()) tables += cursor.getString(0)
@@ -291,7 +328,7 @@ class LedgerFiles(
     private fun putFile(zip: ZipOutputStream, name: String, file: File) {
         if (!file.isFile) return
         zip.putNextEntry(ZipEntry(name))
-        file.inputStream().use { it.copyTo(zip) }
+        file.inputStream().use { it.copyTo(zip, FileBackup.BUFFER_BYTES) }
         zip.closeEntry()
     }
 
@@ -302,5 +339,9 @@ class LedgerFiles(
     private companion object {
         val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
         const val PHOTO_PACK_LIMIT = 512 * 1024L
+        const val MAX_SCHEMA_VERSION = 5
+        const val MAX_DB_BYTES = 128L * 1024L * 1024L
+        const val MAX_PHOTOS_BYTES = 512L * 1024L * 1024L
+        const val MAX_SIDECAR_BYTES = 8L * 1024L * 1024L
     }
 }

@@ -4,12 +4,12 @@ import io.github.wisdomkm.loafledger.core.domain.ChatSession
 import io.github.wisdomkm.loafledger.core.domain.SavedCard
 import io.github.wisdomkm.loafledger.core.domain.SavedMessage
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
+import io.github.wisdomkm.loafledger.core.kernel.FileBackup
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 
 /** Chat sessions beside the ledger database. A failed read is not overwritten. */
@@ -24,7 +24,7 @@ class ChatStore(filesDir: File, private val logger: AppLogger) {
             decode(file.readText(Charsets.UTF_8))
         } catch (error: Exception) {
             failed(error)
-            writable = quarantine()
+            writable = FileBackup.quarantineBad(file)
             emptyList()
         }
     }
@@ -35,31 +35,10 @@ class ChatStore(filesDir: File, private val logger: AppLogger) {
             return
         }
         try {
-            writeAtomically(encode(sessions))
+            FileBackup.writeTextAtomic(file, encode(sessions))
         } catch (error: Exception) {
             failed(error)
         }
-    }
-
-    private fun quarantine(): Boolean {
-        val bad = File(file.parentFile, "sessions.json.bad")
-        if (bad.exists()) return false
-        return file.renameTo(bad)
-    }
-
-    private fun writeAtomically(text: String) {
-        val dir = file.parentFile ?: throw IOException("ChatStoreDir")
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("ChatStoreDir")
-        val tmp = File(dir, "sessions.json.tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        val old = File(dir, "sessions.json.old")
-        if (old.exists() && !old.delete()) throw IOException("ChatStoreReplace")
-        if (file.exists() && !file.renameTo(old)) throw IOException("ChatStoreReplace")
-        if (!tmp.renameTo(file)) {
-            if (old.exists()) old.renameTo(file)
-            throw IOException("ChatStoreReplace")
-        }
-        if (old.exists()) old.delete()
     }
 
     private fun failed(error: Exception) {

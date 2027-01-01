@@ -258,7 +258,7 @@ private fun send(context: Context, action: String, reason: String, state: Ringin
         intent.putExtra("vibrate", source.getBooleanExtra("vibrate", true))
         intent.putExtra("againTimes", source.getIntExtra("againTimes", 3))
     }
-    context.startService(intent)
+    runCatching { context.startService(intent) }
 }
 
 private fun clockNow(): String = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))

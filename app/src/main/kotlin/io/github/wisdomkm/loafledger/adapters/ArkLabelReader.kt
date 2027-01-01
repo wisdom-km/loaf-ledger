@@ -68,13 +68,19 @@ class ArkLabelReader(
         if (!current.ready) return ModelReply()
         val started = System.nanoTime()
         val flags = ArkCapability.of(current.endpoint(), current.model.trim())
-        var response = if (flags.skipThinking) {
-            exchange(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = onPiece)
-        } else {
-            val effort = if (flags.skipEffort) "" else ThinkGear.effort(current.thinkGear)
-            exchange(current, prompt, sendThinkingOff = false, effort = effort, stream = true, onPiece = onPiece)
+        var response = when {
+            flags.skipThinkingField -> exchange(
+                current, prompt, sendThinkingOff = true, effort = "", stream = true, omitThinking = true, onPiece = onPiece,
+            )
+            flags.skipThinking -> exchange(
+                current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = onPiece,
+            )
+            else -> {
+                val effort = if (flags.skipEffort) "" else ThinkGear.effort(current.thinkGear)
+                exchange(current, prompt, sendThinkingOff = false, effort = effort, stream = true, onPiece = onPiece)
+            }
         }
-        if (!flags.skipThinking && !flags.skipEffort && response.code == 400) {
+        if (!flags.skipThinking && !flags.skipThinkingField && !flags.skipEffort && response.code == 400) {
             flags.skipEffort = true
             onPiece("", "")
             log(
@@ -85,7 +91,7 @@ class ArkLabelReader(
             )
             response = exchange(current, prompt, sendThinkingOff = false, effort = "", stream = true, onPiece = onPiece)
         }
-        if (!flags.skipThinking && (response.code == 400 || response.code == 0)) {
+        if (!flags.skipThinking && !flags.skipThinkingField && (response.code == 400 || response.code == 0)) {
             if (response.code == 400) flags.skipThinking = true
             onPiece("", "")
             log(
@@ -101,9 +107,30 @@ class ArkLabelReader(
             )
             response = exchange(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = onPiece)
         }
+        if (!flags.skipThinkingField && response.code == 400) {
+            flags.skipThinkingField = true
+            onPiece("", "")
+            log(
+                LogLevel.WARN,
+                "agent_retry",
+                requestId,
+                mapOf("http" to "400", "drop" to "thinking_field", "duration_ms" to millisSince(started)),
+            )
+            response = exchange(
+                current, prompt, sendThinkingOff = true, effort = "", stream = true, omitThinking = true, onPiece = onPiece,
+            )
+        }
         if (response.code == 400) {
             onPiece("", "")
-            response = exchange(current, prompt, sendThinkingOff = true, effort = "", stream = false, onPiece = onPiece)
+            log(
+                LogLevel.WARN,
+                "agent_retry",
+                requestId,
+                mapOf("http" to "400", "drop" to "stream", "duration_ms" to millisSince(started)),
+            )
+            response = exchange(
+                current, prompt, sendThinkingOff = true, effort = "", stream = false, omitThinking = true, onPiece = onPiece,
+            )
         }
         if (response.error != null || response.code !in 200..299) {
             log(
@@ -118,13 +145,13 @@ class ArkLabelReader(
             )
             return ModelReply()
         }
-        if (!flags.skipThinking && response.content.isBlank()) {
-            val again = { piece: (String, String) -> Unit ->
+        if (!flags.skipThinking && !flags.skipThinkingField && response.content.isBlank()) {
+            val again: suspend ((String, String) -> Unit) -> TalkResult = { piece ->
                 exchange(current, prompt, sendThinkingOff = true, effort = "", stream = true, onPiece = piece)
             }
             return retryWithoutThinking(
                 response,
-                millisSince(started),
+                started,
                 { level, event, fields -> log(level, event, requestId, fields) },
                 again,
                 onPiece,
@@ -217,15 +244,16 @@ class ArkLabelReader(
         )
     }
 
-    private fun exchange(
+    private suspend fun exchange(
         settings: ArkSettings,
         prompt: TalkPrompt,
         sendThinkingOff: Boolean,
         effort: String,
         stream: Boolean,
+        omitThinking: Boolean = false,
         onPiece: (reasoning: String, content: String) -> Unit,
     ): TalkResult {
-        return ArkTalkBody.exchange(talkClient, settings, prompt, sendThinkingOff, effort, stream, onPiece)
+        return ArkTalkBody.exchange(talkClient, settings, prompt, sendThinkingOff, effort, stream, omitThinking, onPiece)
     }
 
     private fun send(

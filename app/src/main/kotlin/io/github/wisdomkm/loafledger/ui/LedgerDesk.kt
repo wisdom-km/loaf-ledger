@@ -7,6 +7,7 @@ import io.github.wisdomkm.loafledger.core.domain.LedgerPreview
 import io.github.wisdomkm.loafledger.core.domain.StoredBatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -110,12 +111,21 @@ class LedgerDesk(
     }
 
     suspend fun restoreBackup(file: File): String {
-        val note = withContext(Dispatchers.IO) {
+        val result = scope.async(Dispatchers.IO) {
             val written = graph.ledger.restore(file, UUID.randomUUID().toString())
+            if (written.startsWith("已换上")) {
+                clearPhotoMemory()
+                graph.pulls.resetAfterRestore()
+                graph.kinds.resetAfterRestore()
+            }
             armNext()
-            applyShelf(graph.store.onShelf(), graph.settings.readSoonDays(), graph.store.recentRemoved())
-            written
-        }
+            val rows = graph.store.onShelf()
+            val soon = graph.settings.readSoonDays()
+            val gone = graph.store.recentRemoved()
+            Pair(written, Triple(rows, soon, gone))
+        }.await()
+        val (note, loaded) = result
+        applyShelf(loaded.first, loaded.second, loaded.third)
         reloadReasons()
         reloadKinds()
         return note

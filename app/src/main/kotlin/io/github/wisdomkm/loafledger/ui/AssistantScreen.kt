@@ -51,6 +51,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,6 +76,7 @@ fun AssistantScreen(
     draft: String,
     onDraft: (String) -> Unit,
     onAsk: (String) -> Unit,
+    onStop: () -> Unit = {},
     onToggleThought: (Int) -> Unit,
     onNewSession: () -> Unit,
     onOpenSession: (String) -> Unit,
@@ -202,6 +205,7 @@ fun AssistantScreen(
             busy = busy,
             onDraft = onDraft,
             onSend = ::send,
+            onStop = onStop,
         )
     }
 }
@@ -297,6 +301,7 @@ private fun Composer(
     busy: Boolean,
     onDraft: (String) -> Unit,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
     val canSend = draft.isNotBlank() && !busy
     Row(
@@ -321,25 +326,44 @@ private fun Composer(
                 BasicTextField(
                     value = draft,
                     onValueChange = onDraft,
-                    singleLine = true,
+                    maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() }),
-                    textStyle = TextStyle(color = LoafInk.Ink, fontSize = 15.sp),
+                    textStyle = TextStyle(color = LoafInk.Ink, fontSize = 15.sp, lineHeight = 21.sp),
                     cursorBrush = SolidColor(LoafInk.CrustPrimary),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-        Icon(
-            painterResource(R.drawable.ic_send_up),
-            contentDescription = "发送",
-            tint = if (canSend) Color.White else LoafInk.InkMuted,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(if (canSend) LoafInk.CrustPrimary else LoafInk.StepperFill)
-                .clickable(enabled = canSend, onClick = onSend)
-                .padding(10.dp)
-                .size(20.dp),
-        )
+        if (busy) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(LoafInk.Ink)
+                    .clickable(onClick = onStop)
+                    .semantics { contentDescription = "停止生成" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color.White),
+                )
+            }
+        } else {
+            Icon(
+                painterResource(R.drawable.ic_send_up),
+                contentDescription = "发送",
+                tint = if (canSend) Color.White else LoafInk.InkMuted,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (canSend) LoafInk.CrustPrimary else LoafInk.StepperFill)
+                    .clickable(enabled = canSend, onClick = onSend)
+                    .padding(10.dp)
+                    .size(20.dp),
+            )
+        }
     }
 }

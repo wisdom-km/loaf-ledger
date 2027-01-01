@@ -125,4 +125,11 @@ class ReplyFormatTest {
         assertEquals(3, blocks.size)
         assertEquals(ReplyBlock.Spacer, blocks[1])
     }
+
+    @Test
+    fun plainTextDropsMarkdownSymbolsAndKeepsListsOnSingleLines() {
+        val raw = "**在架 2 种**\n\n### 烘焙面包\n- **桃李酵母面包** · 6个\n1. 先处理 **明天到期**\n\n---\n> 记得今晚 21:00 检查。"
+        val expected = "在架 2 种\n\n烘焙面包\n• 桃李酵母面包 · 6个\n1. 先处理 明天到期\n\n———\n记得今晚 21:00 检查。"
+        assertEquals(expected, ReplyFormat.plainText(raw))
+    }
 }

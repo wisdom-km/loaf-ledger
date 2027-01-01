@@ -31,6 +31,10 @@ private object PhotoMemory {
 
     fun get(key: String): ImageBitmap? = cache.get(key)
 
+    fun clear() {
+        cache.evictAll()
+    }
+
     fun load(path: String, maxPx: Int, key: String): ImageBitmap? {
         cache.get(key)?.let { return it }
         val resolved = PhotoPlaces.resolve(path) ?: return null
@@ -48,6 +52,10 @@ private object PhotoMemory {
         val tenth = (Runtime.getRuntime().maxMemory() / 1024L / 10L).toInt()
         return tenth.coerceIn(1024, 24 * 1024)
     }
+}
+
+internal fun clearPhotoMemory() {
+    PhotoMemory.clear()
 }
 
 @Composable

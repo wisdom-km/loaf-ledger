@@ -1,5 +1,6 @@
 package io.github.wisdomkm.loafledger.adapters
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,7 +16,7 @@ import java.util.UUID
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action !in REARM_ACTIONS) return
         val pending = goAsync()
         Thread {
             try {
@@ -24,6 +25,16 @@ class BootReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }.start()
+    }
+
+    private companion object {
+        val REARM_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+        )
     }
 }
 

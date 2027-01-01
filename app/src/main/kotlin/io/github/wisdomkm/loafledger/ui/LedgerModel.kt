@@ -89,13 +89,13 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     private val chatFlow = ChatFlow(
         graph = graph,
         scope = viewModelScope,
-        busy = _busy,
         focusName = { focusName },
         armNext = { reminders.armNext() },
         refresh = ::refresh,
         reloadKinds = desk::reloadKinds,
     )
     val chat get() = chatFlow.chat
+    val chatBusy get() = chatFlow.busy
     val sessions get() = chatFlow.sessions
     val activeSessionId get() = chatFlow.activeSessionId
     val chatDraft get() = chatFlow.draft
@@ -200,6 +200,8 @@ class LedgerModel(private val graph: AppGraph) : ViewModel() {
     fun toggleThought(index: Int) = chatFlow.toggleThought(index)
 
     fun ask(text: String) = chatFlow.ask(text)
+
+    fun stopChat() = chatFlow.stop()
 
     fun setChatDraft(text: String) = chatFlow.setDraft(text)
 

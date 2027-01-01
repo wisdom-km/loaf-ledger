@@ -51,7 +51,8 @@ object ShelfPrompt {
             "短编号 | 品名 | 到期 | 个数 | 提醒\n$lines"
         }
         val looking = if (focus.isNullOrBlank()) "" else "当前关注：$focus\n"
-        val talk = ShelfDigest.cleanHistory(history, 8).joinToString("\n") { (mine, text) ->
+        val prior = if (history.lastOrNull()?.first == true) history.dropLast(1) else history
+        val talk = ShelfDigest.cleanHistory(prior, 8).joinToString("\n") { (mine, text) ->
             if (mine) "店主：$text" else "助手：$text"
         }
         val last = history.lastOrNull { it.first }?.second?.trim().orEmpty()

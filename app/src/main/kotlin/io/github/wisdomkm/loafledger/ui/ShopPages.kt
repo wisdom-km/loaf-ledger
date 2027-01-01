@@ -248,7 +248,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
             val chat by model.chat.collectAsState()
             val sessions by model.sessions.collectAsState()
             val activeSessionId by model.activeSessionId.collectAsState()
-            val busy by model.busy.collectAsState()
+            val busy by model.chatBusy.collectAsState()
             val palette by model.palette.collectAsState()
             val chatDraft by model.chatDraft.collectAsState()
             AssistantScreen(
@@ -259,6 +259,7 @@ fun MainPlace(model: LedgerModel, place: Place) {
                 draft = chatDraft,
                 onDraft = model::setChatDraft,
                 onAsk = model::ask,
+                onStop = model::stopChat,
                 onToggleThought = model::toggleThought,
                 onNewSession = model::newSession,
                 onOpenSession = model::openSession,

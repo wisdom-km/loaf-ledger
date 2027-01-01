@@ -41,4 +41,32 @@ class BackupFormatTest {
         val names = BackupFormat.referencedPhotoNames(listOf(android, windows, windows, "barcode.jpg"))
         assertEquals(setOf("front.jpg", "date.jpg", "barcode.jpg"), names)
     }
+
+    @Test
+    fun replaceAtomicKeepsExistingContentWhenWriteFailsAndQuarantineRotatesBadFiles() {
+        val dir = java.nio.file.Files.createTempDirectory("loaf-atomic-test").toFile()
+        try {
+            val target = java.io.File(dir, "ledger.json")
+            io.github.wisdomkm.loafledger.core.kernel.FileBackup.writeTextAtomic(target, "{\"v\":1}")
+            assertEquals("{\"v\":1}", target.readText())
+            runCatching {
+                io.github.wisdomkm.loafledger.core.kernel.FileBackup.replaceAtomic(target) { out ->
+                    out.write("half".toByteArray())
+                    throw java.io.IOException("disk full")
+                }
+            }
+            assertEquals("{\"v\":1}", target.readText())
+            assertFalse(java.io.File(dir, "ledger.json.tmp").exists())
+            assertFalse(java.io.File(dir, "ledger.json.old").exists())
+            repeat(4) { round ->
+                target.writeText("broken-$round")
+                assertTrue(io.github.wisdomkm.loafledger.core.kernel.FileBackup.quarantineBad(target, keep = 2))
+                assertFalse(target.exists())
+            }
+            val badFiles = dir.listFiles()?.filter { it.name.startsWith("ledger.json.bad") }.orEmpty()
+            assertEquals(2, badFiles.size)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

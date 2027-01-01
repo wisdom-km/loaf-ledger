@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.58
+
+- 小期对话文字支持双轨复制：用户气泡、流式结束后的小期回答和展开的思考过程都包上 `SelectionContainer` 支持长按自由划词（列表项的 `•` 和序号用 `DisableSelection` 隔离，避免复制碎成两行）；同时每条消息下方提供轻量「复制」按钮，一键写入 `ReplyFormat.plainText` 干净纯文本并显示 1.5 秒「已复制 ✓」。小期输入框支持最多 4 行自动换行；`ReplyFormat.parse` 增加 `remember(text)` 避免每帧重解析。
+- 小期对话与主业务拆锁：`ChatFlow` 拥有独立的 `busy` 状态，不再在思考期间把在架页「拍照入库」灰掉；底层请求绑定协程取消，输入框右侧在生成中切为「停止生成」按钮，异常也不再卡死「思考中…」。
+- 小期多轮与兼容端加固：`ChatQuickReply` 检测上一轮助手是否发问，避免把多轮追问里的「好 / 可以 / 行」拦截吃掉；`<history>` 去掉当前句避免重复发送；`ShelfCards` 支持跨年（12 月查 1 月）和月末日期顺延；`ArkTalkBody` / `ArkLabelReader` 在 HTTP 400 后新增彻底省略 `thinking` 字段（`drop=thinking_field`）与回退非流式（`drop=stream`），兼容严格校验 schema 的 OpenAI 兼容端。
+- 数据安全与离线崩溃留痕：`FileBackup.replaceAtomic` 改为 `.tmp` + `fsync` + `.old` 回滚，统一服务数据库恢复、日志截断与三份旁路 JSON；旁路损坏隔离改为带时间戳 `.bad.<ts>`（保留最近 3 份）防二次变砖，备份恢复后重置可写位。`LedgerFiles` 导出与自动备份均进 `withExclusiveLock`，导入校验 `PRAGMA user_version` 在 1..5 并限制解压体积上限，预览临时库改存 `cacheDir`；恢复跑在 `viewModelScope` 防旋转中断，恢复后清空 `PhotoMemory` 与 `files/thumbs/` 防旧图串显。`AndroidLog` 写盘容错不再因磁盘满崩掉主进程，`LoafApp` 未捕获异常同步写入当日日志文件（`event=uncaught`）。
+- 闹钟与弹窗修复：`BootReceiver` 补监听覆盖安装（`MY_PACKAGE_REPLACED`）、改时间/时区和精确闹钟权限变更广播，升级 APK 后自动重排提醒；`ReminderFlow.refreshShown` 仅在「今天要下架」弹窗已打开时刷新；`AlarmActivity.send` 补容错避免后台启动服务异常。
+- 数据库仍是第 5 版。`:core:test --rerun-tasks` 31 组 143 项全部通过，`:app:clean :app:assembleDebug` 退出码 0。本地调试包 `apk/loaf-ledger.apk` 是 14,964,544 字节，sha256 `ec03a11e0958750caa43834313057142189bc0c825d4155e5d6ec9b0ea08dfe3`，package `io.github.wisdomkm.loafledger`，versionCode 60，versionName 0.2.58，桌面名「留期」。v0.2.58 尚未在真机实测（未核实）；多日后台锁屏响铃压测、完整双机换机、数据库从 1 到 5 回退仍未单独演练。
+
 ## 0.2.57
 
 - 商品详情和核对入库可以给一个品名指定大类。选中后，这个品名的所有批次、在架筛选和小期统计都按这个分类。点「恢复自动」就回到关键词识别。分类记在 `files/product-kinds.json`，不改数据库。`.loaf` 会带上这份文件。改名时手动分类跟着走。

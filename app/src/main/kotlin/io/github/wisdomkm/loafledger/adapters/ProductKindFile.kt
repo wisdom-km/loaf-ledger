@@ -3,11 +3,11 @@ package io.github.wisdomkm.loafledger.adapters
 import io.github.wisdomkm.loafledger.core.domain.NameText
 import io.github.wisdomkm.loafledger.core.domain.ShelfKinds
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
+import io.github.wisdomkm.loafledger.core.kernel.FileBackup
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 
 /** Normalized product name to a shelf category. Kept beside the database, never in a log line. */
@@ -17,6 +17,8 @@ class ProductKindFile(filesDir: File, private val logger: AppLogger) {
     private var writable = true
 
     fun load(): Map<String, String> = synchronized(gate) { read() }
+
+    fun resetAfterRestore() = synchronized(gate) { writable = true }
 
     fun put(name: String, category: String) = synchronized(gate) {
         val key = NameText.normalize(name)
@@ -63,7 +65,7 @@ class ProductKindFile(filesDir: File, private val logger: AppLogger) {
             }
         } catch (error: Exception) {
             failed(error)
-            writable = quarantine()
+            writable = FileBackup.quarantineBad(file)
             emptyMap()
         }
     }
@@ -72,21 +74,10 @@ class ProductKindFile(filesDir: File, private val logger: AppLogger) {
         try {
             val obj = JSONObject()
             map.forEach { (key, category) -> obj.put(key, category) }
-            val dir = file.parentFile ?: throw IOException("ProductKindDir")
-            if (!dir.isDirectory && !dir.mkdirs()) throw IOException("ProductKindDir")
-            val tmp = File(dir, "product-kinds.json.tmp")
-            tmp.writeText(obj.toString(), Charsets.UTF_8)
-            if (file.exists() && !file.delete()) throw IOException("ProductKindReplace")
-            if (!tmp.renameTo(file)) throw IOException("ProductKindReplace")
+            FileBackup.writeTextAtomic(file, obj.toString())
         } catch (error: Exception) {
             failed(error)
         }
-    }
-
-    private fun quarantine(): Boolean {
-        val bad = File(file.parentFile, "product-kinds.json.bad")
-        if (bad.exists()) return false
-        return file.renameTo(bad)
     }
 
     private fun failed(error: Exception) {

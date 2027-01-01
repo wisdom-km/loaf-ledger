@@ -30,7 +30,7 @@ class AppGraph(context: Context) {
     val logger = AndroidLog(logDir)
     val logs = PhoneLogs(logDir)
     val store = SqliteBatchStore(context)
-    val ledger = LedgerFiles(context.filesDir, context.getDatabasePath("loaf-ledger.db"), store, logger)
+    val ledger = LedgerFiles(context.filesDir, context.cacheDir, context.getDatabasePath("loaf-ledger.db"), store, logger)
     val photos = PhotoFiles(context.filesDir)
     val settings = SettingsStore(context, logger)
     val chats = ChatStore(context.filesDir, logger)

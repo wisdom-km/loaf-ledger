@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class ArkFlags {
     @Volatile var skipEffort: Boolean = false
     @Volatile var skipThinking: Boolean = false
+    @Volatile var skipThinkingField: Boolean = false
     @Volatile var skipStrict: Boolean = false
     @Volatile var skipThinkingOff: Boolean = false
 }
