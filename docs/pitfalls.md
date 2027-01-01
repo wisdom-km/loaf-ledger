@@ -2,7 +2,7 @@
 
 This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.33 through 0.2.57. It is for the shop owner looking back, and for pasting to an AI as background. Each entry has what the phone showed, the term to search, why the code did that, and the file that now holds the fix. No long code. The rest of this file is Chinese.
 
-范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前发布是 GitHub Release v0.2.57（versionCode 59）。新项目开工前的勾选清单在 `docs/new-project-checklist.md`。
+范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前发布是 GitHub Release v0.2.58（versionCode 60）。新项目开工前的勾选清单在 `docs/new-project-checklist.md`。
 
 冲突时仍以用户当场的明确指示、`RULES.md`、`ARCHITECTURE.md`、`PRD.md` 为准。这篇只帮助把现象说准确。
 
@@ -148,7 +148,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：发给小期的话，以及小期回复的正文和思考过程，长按没有反应，一个字也复制不出来。若为了图省事在每条气泡下面常驻挂一个「复制」文字按钮，真机上（尤其短句「你好」下面）会显得杂乱。
 - **专业术语**：Jetpack Compose 默认不可选文本（Non-selectable `Text`）；选区容器（`SelectionContainer` / `DisableSelection`）；静默原生选区（Native Selection Without Exposed Button Chrome）。
 - **根因**：Compose 的 `Text()` 与 Web 段落相反，默认完全不可选。全项目原本只在设置页日志处包了 `SelectionContainer`，小期气泡全是裸 `Text()`；且回复里的 `•` / `1.` 与正文分属两个 `Text`，直接套选区还容易在流式 70ms 刷新时打断手柄或复制成 `•\n内容`。
-- **标准解法与本项目落点**：去掉常驻外露的「复制」按钮，保持对话气泡干净留白；给用户气泡、流式结束后（`!line.live`）的 AI 正文与展开后的思考过程包 `SelectionContainer`，长按即可划词并调出系统「复制 / 全选」栏；列表项前的 `•` 和序号用 `DisableSelection` 隔离，抬头、折叠钮、商品卡放选区外。落点：`ChatBubbles.kt`、`ReplyText.kt`。v0.2.58 待真机复核。
+- **标准解法与本项目落点**：去掉常驻外露的「复制」按钮，保持对话气泡干净留白；给用户气泡、流式结束后（`!line.live`）的 AI 正文与展开后的思考过程包 `SelectionContainer`，长按即可划词并调出系统「复制 / 全选」栏；列表项前的 `•` 和序号用 `DisableSelection` 隔离，抬头、折叠钮、商品卡放选区外。落点：`ChatBubbles.kt`、`ReplyText.kt`。2027-01-01 店主在 OPPO 真机覆盖安装 v0.2.58 确认通过。
 
 ## 二、大模型（LLM）与思考模式（Reasoning Model）集成
 
@@ -230,7 +230,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：装回更旧的安装包，应用打不开，日志里是数据库降级失败。
 - **专业术语**：SQLite 架构降级（`onDowngrade`）。`SQLiteOpenHelper` 默认遇到「库版本高于代码版本」会抛错。
 - **根因**：把数据库版本升到 6 之后，旧包仍只认识 5，一打开就走降级并崩溃。没有降级脚本时，升上去就回不来。
-- **标准解法与本项目落点**：数据库版本停在 5，不升到 6。`onUpgrade` 只加列。高于 5 又没有迁移脚本时直接抛错，不删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引，这样不靠升版本也能补上索引。落点：`SqliteSchema.kt`。数据库替换和下架原因、手动分类、聊天记录统一走 `FileBackup.replaceAtomic`（`.tmp` + `fsync` + `.old` 回滚），损坏隔离按时间戳生成 `.bad.<ts>`（留最近 3 份）防二次变砖。`LedgerFiles` 导出与自动备份均加 `withExclusiveLock`，导入校验 `user_version` 在 1..5 与解压大小上限，恢复挂 `viewModelScope` 抗旋转并清空旧缩略图与内存图缓存。`BootReceiver` 补监听覆盖升级、改时区和精确闹钟权限变更重排闹钟。`AndroidLog` 写盘全包容错，`LoafApp` 未捕获异常同步落盘。落点：`FileBackup.kt`、`LedgerFiles.kt`、`LedgerDesk.kt`、`PhotoThumb.kt`、`ReminderReceiver.kt`、`AndroidLog.kt`、`LoafApp.kt`。v0.2.58 真机未核实；手机上从 1 升到 5、以及覆盖装回旧包，都还没有单独验过。
+- **标准解法与本项目落点**：数据库版本停在 5，不升到 6。`onUpgrade` 只加列。高于 5 又没有迁移脚本时直接抛错，不删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引，这样不靠升版本也能补上索引。落点：`SqliteSchema.kt`。数据库替换和下架原因、手动分类、聊天记录统一走 `FileBackup.replaceAtomic`（`.tmp` + `fsync` + `.old` 回滚），损坏隔离按时间戳生成 `.bad.<ts>`（留最近 3 份）防二次变砖。`LedgerFiles` 导出与自动备份均加 `withExclusiveLock`，导入校验 `user_version` 在 1..5 与解压大小上限，恢复挂 `viewModelScope` 抗旋转并清空旧缩略图与内存图缓存。`BootReceiver` 补监听覆盖升级、改时区和精确闹钟权限变更重排闹钟。`AndroidLog` 写盘全包容错，`LoafApp` 未捕获异常同步落盘。落点：`FileBackup.kt`、`LedgerFiles.kt`、`LedgerDesk.kt`、`PhotoThumb.kt`、`ReminderReceiver.kt`、`AndroidLog.kt`、`LoafApp.kt`。2027-01-01 店主已在 OPPO 真机确认 v0.2.58 无问题；手机上从 1 升到 5、以及覆盖装回旧包，都还没有单独验过。
 
 ### 恢复时认错格式、照片路径失效、和闹钟抢同一份库
 
