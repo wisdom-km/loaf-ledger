@@ -2,11 +2,11 @@ package io.github.wisdomkm.loafledger.adapters
 
 import io.github.wisdomkm.loafledger.core.domain.PullCauses
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
+import io.github.wisdomkm.loafledger.core.kernel.FileBackup
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 
 /** batchId to expired|sold. Not in the ledger database, and never logs names or barcodes. */
@@ -16,6 +16,8 @@ class PullReasonFile(filesDir: File, private val logger: AppLogger) {
     private var writable = true
 
     fun load(): Map<String, String> = synchronized(gate) { read() }
+
+    fun resetAfterRestore() = synchronized(gate) { writable = true }
 
     fun put(batchId: String, token: String) = synchronized(gate) {
         val cause = PullCauses.parse(token) ?: return
@@ -55,7 +57,7 @@ class PullReasonFile(filesDir: File, private val logger: AppLogger) {
             }
         } catch (error: Exception) {
             failed(error)
-            writable = quarantine()
+            writable = FileBackup.quarantineBad(file)
             emptyMap()
         }
     }
@@ -64,21 +66,10 @@ class PullReasonFile(filesDir: File, private val logger: AppLogger) {
         try {
             val obj = JSONObject()
             map.forEach { (id, token) -> obj.put(id, token) }
-            val dir = file.parentFile ?: throw IOException("PullReasonDir")
-            if (!dir.isDirectory && !dir.mkdirs()) throw IOException("PullReasonDir")
-            val tmp = File(dir, "pull-reasons.json.tmp")
-            tmp.writeText(obj.toString(), Charsets.UTF_8)
-            if (file.exists() && !file.delete()) throw IOException("PullReasonReplace")
-            if (!tmp.renameTo(file)) throw IOException("PullReasonReplace")
+            FileBackup.writeTextAtomic(file, obj.toString())
         } catch (error: Exception) {
             failed(error)
         }
-    }
-
-    private fun quarantine(): Boolean {
-        val bad = File(file.parentFile, "pull-reasons.json.bad")
-        if (bad.exists()) return false
-        return file.renameTo(bad)
     }
 
     private fun failed(error: Exception) {

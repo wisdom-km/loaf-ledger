@@ -2,6 +2,7 @@ package io.github.wisdomkm.loafledger.adapters
 
 import android.util.Log
 import io.github.wisdomkm.loafledger.core.kernel.AppLogger
+import io.github.wisdomkm.loafledger.core.kernel.FileBackup
 import io.github.wisdomkm.loafledger.core.kernel.LogEvent
 import io.github.wisdomkm.loafledger.core.kernel.LogLevel
 import io.github.wisdomkm.loafledger.core.kernel.LogLine
@@ -26,7 +27,23 @@ class AndroidLog(private val dir: File) : AppLogger {
             LogLevel.INFO -> Log.i(TAG, line)
             LogLevel.DEBUG -> Log.d(TAG, line)
         }
-        queue.execute { write(line) }
+        queue.execute { runCatching { write(line) } }
+    }
+
+    /** Synchronous redacted crash line for the default uncaught handler, so exported logs keep crashes. */
+    fun logCrashSync(threadName: String, errorClass: String) {
+        runCatching {
+            val event = LogEvent(
+                level = LogLevel.ERROR,
+                event = "uncaught",
+                requestId = null,
+                module = "app",
+                fields = mapOf("thread" to threadName, "error" to errorClass),
+            )
+            val line = LogLine.format(OffsetDateTime.now().toString(), event)
+            dir.mkdirs()
+            File(dir, "loaf-ledger-${LocalDate.now()}.log").appendText(line + "\n", Charsets.UTF_8)
+        }
     }
 
     private fun write(line: String) {
@@ -53,7 +70,7 @@ class AndroidLog(private val dir: File) : AppLogger {
             val text = String(bytes, Charsets.UTF_8)
             if (start == 0L) text else text.substringAfter('\n', "")
         }
-        file.writeText(tail, Charsets.UTF_8)
+        FileBackup.writeTextAtomic(file, tail)
     }
 
     private companion object {

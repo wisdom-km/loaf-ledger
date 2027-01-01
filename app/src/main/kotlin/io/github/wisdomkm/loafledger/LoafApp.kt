@@ -20,6 +20,7 @@ class LoafApp : Application() {
                 "LoafLedger",
                 "level=ERROR event=uncaught request_id=- module=app thread=${thread.name} error=${error.javaClass.simpleName}",
             )
+            runCatching { graph.logger.logCrashSync(thread.name, error.javaClass.simpleName) }
             previous?.uncaughtException(thread, error)
         }
     }

@@ -7,9 +7,13 @@ import io.github.wisdomkm.loafledger.core.domain.ChatHistory
 import io.github.wisdomkm.loafledger.core.domain.ChatSession
 import io.github.wisdomkm.loafledger.core.domain.SavedCard
 import io.github.wisdomkm.loafledger.core.domain.SavedMessage
+import io.github.wisdomkm.loafledger.core.kernel.LogEvent
+import io.github.wisdomkm.loafledger.core.kernel.LogLevel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -22,7 +26,6 @@ import java.util.UUID
 class ChatFlow(
     private val graph: AppGraph,
     private val scope: CoroutineScope,
-    private val busy: MutableStateFlow<Boolean>,
     private val focusName: () -> String?,
     private val armNext: suspend () -> Unit,
     private val refresh: () -> Unit,
@@ -31,6 +34,11 @@ class ChatFlow(
     private val talk = ShelfTalk(graph)
     private val ready = CompletableDeferred<Unit>()
     private val gate = Mutex()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+    private var activeJob: Job? = null
+    private var activeTurnSessionId: String? = null
+    private var activeTurnStartedAt: Long = 0L
     private val _sessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val sessions: StateFlow<List<ChatSession>> = _sessions
     private val _activeSessionId = MutableStateFlow<String?>(null)
@@ -60,12 +68,35 @@ class ChatFlow(
         }
     }
 
+    fun stop() {
+        val job = activeJob ?: return
+        activeJob = null
+        job.cancel()
+        val sessionId = activeTurnSessionId
+        val started = activeTurnStartedAt
+        val seconds = if (started > 0L) {
+            ((System.currentTimeMillis() - started) / 1000L).toInt().coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (sessionId != null && _activeSessionId.value == sessionId) {
+            val live = _chat.value.lastOrNull { it.live }
+            if (live != null) {
+                val body = live.text.ifBlank { "已停止回答。" }
+                paintChat(_chat, live.thought, body, live = false, seconds = seconds)
+                val snapshot = _chat.value
+                scope.launch { writeSession(sessionId, snapshot, System.currentTimeMillis()) }
+            }
+        }
+        _busy.value = false
+    }
+
     fun ask(text: String) {
         val line = text.trim()
-        if (line.isEmpty() || busy.value) return
-        scope.launch {
+        if (line.isEmpty() || _busy.value) return
+        activeJob = scope.launch {
             ready.await()
-            if (line.isEmpty() || busy.value) return@launch
+            if (line.isEmpty() || _busy.value) return@launch
             val now = System.currentTimeMillis()
             val sessionId = _activeSessionId.value ?: UUID.randomUUID().toString()
             val user = ChatLine(mine = true, text = line, createdAtMillis = now)
@@ -73,7 +104,9 @@ class ChatFlow(
             val asked = _chat.value.filter { !it.live } + user
             _activeSessionId.value = sessionId
             _chat.value = asked + pending
-            busy.value = true
+            activeTurnSessionId = sessionId
+            activeTurnStartedAt = now
+            _busy.value = true
             val focus = focusName()
             try {
                 writeSession(sessionId, asked, now)
@@ -102,8 +135,29 @@ class ChatFlow(
                     refresh()
                     reloadKinds()
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                val failId = UUID.randomUUID().toString()
+                graph.logger.log(
+                    LogEvent(
+                        level = LogLevel.ERROR,
+                        event = "agent_failed",
+                        requestId = failId,
+                        module = "agent",
+                        fields = mapOf("cause" to error.javaClass.simpleName),
+                    ),
+                )
+                if (_activeSessionId.value == sessionId) {
+                    paintChat(_chat, "", "这一问没有回来。可以再说一遍。编号 $failId", live = false)
+                }
             } finally {
-                busy.value = false
+                if (activeTurnSessionId == sessionId) {
+                    activeJob = null
+                    activeTurnSessionId = null
+                    activeTurnStartedAt = 0L
+                }
+                _busy.value = false
             }
         }
     }

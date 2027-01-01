@@ -11,13 +11,14 @@ internal class TalkResult(
 )
 
 /** One thinking-off retry when the thought used up the reply. Does not disable thinking for later calls. */
-internal fun retryWithoutThinking(
+internal suspend fun retryWithoutThinking(
     first: TalkResult,
-    durationMs: String,
+    startedNano: Long,
     log: (LogLevel, String, Map<String, String>) -> Unit,
-    talkOff: ((String, String) -> Unit) -> TalkResult,
+    talkOff: suspend ((String, String) -> Unit) -> TalkResult,
     onPiece: (String, String) -> Unit,
 ): ModelReply {
+    fun elapsedMs(): String = ((System.nanoTime() - startedNano) / 1_000_000L).toString()
     log(
         LogLevel.WARN,
         "agent_retry",
@@ -25,7 +26,7 @@ internal fun retryWithoutThinking(
             "drop" to "thinking_empty",
             "finish_reason" to first.finishReason,
             "reasoning_chars" to first.reasoning.length.toString(),
-            "duration_ms" to durationMs,
+            "duration_ms" to elapsedMs(),
         ),
     )
     val kept = first.reasoning
@@ -46,7 +47,7 @@ internal fun retryWithoutThinking(
             mapOf(
                 "http" to fallback.code.toString(),
                 "cause" to fallback.error?.javaClass?.simpleName.orEmpty(),
-                "duration_ms" to durationMs,
+                "duration_ms" to elapsedMs(),
             ),
         )
         return ModelReply()

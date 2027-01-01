@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -68,13 +69,15 @@ private fun UserBubble(text: String, userBubble: String) {
         horizontalArrangement = Arrangement.End,
     ) {
         Surface(shape = UserBubbleShape, color = paint.fill, contentColor = paint.ink) {
-            Text(
-                text,
-                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                color = paint.ink,
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-            )
+            SelectionContainer {
+                Text(
+                    text,
+                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    color = paint.ink,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                )
+            }
         }
     }
 }
@@ -113,11 +116,14 @@ private fun ReplyBubble(
                             ThoughtBlock(line, fill, showBody, showCards, onToggleThought)
                         }
                         if (showBody) {
-                            FormattedReplyBody(
-                                line.text,
-                                paint.ink,
-                                topPadding = if (hasThought && !line.thoughtOpen) 6.dp else 10.dp,
-                            )
+                            val top = if (hasThought && !line.thoughtOpen) 6.dp else 10.dp
+                            if (line.live) {
+                                FormattedReplyBody(line.text, paint.ink, topPadding = top)
+                            } else {
+                                SelectionContainer {
+                                    FormattedReplyBody(line.text, paint.ink, topPadding = top)
+                                }
+                            }
                         }
                         if (showCards) CollapsibleGoodsCards(line.cards, onOpen)
                     }
@@ -249,12 +255,23 @@ private fun ThoughtPane(text: String, fill: Color, live: Boolean) {
                 .verticalScroll(scroll)
                 .padding(start = 10.dp, top = 2.dp, bottom = 4.dp),
         ) {
-            Text(
-                text,
-                color = LoafInk.InkMuted.copy(alpha = 0.88f),
-                fontSize = 12.5.sp,
-                lineHeight = 19.sp,
-            )
+            if (live) {
+                Text(
+                    text,
+                    color = LoafInk.InkMuted.copy(alpha = 0.88f),
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                )
+            } else {
+                SelectionContainer {
+                    Text(
+                        text,
+                        color = LoafInk.InkMuted.copy(alpha = 0.88f),
+                        fontSize = 12.5.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+            }
         }
         if (scroll.canScrollForward) {
             Box(

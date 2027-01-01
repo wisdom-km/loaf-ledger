@@ -1,6 +1,6 @@
 # loaf-ledger
 
-店主用一台手机把在架商品按批次记进本机账本。先拍条码，新条码再拍正面和日期，核对后入库。在架、日历和小期都能看到还在架上的批次。桌面名字是「留期」。当前版本 v0.2.57（versionCode 59）。0.2.54 到 0.2.57 随这一版一起发布。2026-12-20 店主在 OPPO 上看过浅底月历、草稿跨页、确认词秒回、结构化排版，以及杏仁露归类和手动改分类。多日锁屏响铃、完整双机换机、数据库 1→5 回退仍未单独演练。
+店主用一台手机把在架商品按批次记进本机账本。先拍条码，新条码再拍正面和日期，核对后入库。在架、日历和小期都能看到还在架上的批次。桌面名字是「留期」。当前版本 v0.2.58（versionCode 60）。2027-01-01 店主在 OPPO 真机覆盖安装并手测 v0.2.58，确认小期静默原生选区复制、数量步进器去溢出水波纹图层、停止生成与基本流程均无问题。多日锁屏响铃、完整双机换机、数据库 1→5 回退仍未单独演练。
 
 不是字帖，不是收银，不是云同步，不是多店，也不是账号系统。
 
@@ -40,8 +40,8 @@
 
 | 命令 | 作用 | 预期 |
 | --- | --- | --- |
-| `gradlew.bat :core:test --rerun-tasks` | 核心规则、日志脱敏、依赖方向、400 行 | 2026-12-20，Windows，`JAVA_HOME=D:\Andiord\jbr`。退出码 0。31 组，139 项，0 失败，0 错误，0 跳过。XML 最新 20:26:25。这一次对着 v0.2.57。v0.2.53 那次是 14:50:21，30 组、122 项 |
-| `gradlew.bat :app:assembleDebug` | 调试 APK | 2026-12-20，`JAVA_HOME=D:\Andiord\jbr`，`:app:clean :app:assembleDebug` 退出码 0。v0.2.57 发布包 `apk/loaf-ledger.apk` 是 14,948,032 字节，versionCode 59，versionName 0.2.57，桌面名「留期」。sha256 `089e6fde06695804fe4e9d9caf65591786e22b87d411cd9c41a3fa83e8474186`。安装包不进 Git。上一发布 v0.2.53 是 14,915,268 字节，versionCode 55，sha256 `87abcc5a9e8b2598b90d766a2346c15fe5aca6c0b8d2888a347a805fca1c20cc`。v0.2.48 是 14,882,056 字节，sha256 `a2f7f6c702d9cbdde183dbb63c9f5251072ea1f36fece4b7f1dda914d3065059`。v0.2.45 是 14,701,256 字节，versionCode 47 |
+| `gradlew.bat :core:test --rerun-tasks` | 核心规则、日志脱敏、依赖方向、400 行 | 2027-01-01，Windows，`JAVA_HOME=D:\Andiord\jbr`。退出码 0。31 组，142 项，0 失败，0 错误，0 跳过。这一次对着 v0.2.58。v0.2.57 那次是 31 组、139 项 |
+| `gradlew.bat :app:assembleDebug` | 调试 APK | 2027-01-01，`JAVA_HOME=D:\Andiord\jbr`，`:app:clean :app:assembleDebug` 退出码 0。v0.2.58 发布包 `apk/loaf-ledger.apk` 是 14,964,544 字节，versionCode 60，versionName 0.2.58，桌面名「留期」。sha256 `87a3722b8099d70c99059a3214ec8f5b9ca753f022c88184148b13400dc2d875`。安装包不进 Git。上一发布 v0.2.57 是 14,948,032 字节，versionCode 59，sha256 `089e6fde06695804fe4e9d9caf65591786e22b87d411cd9c41a3fa83e8474186`。v0.2.53 是 14,915,268 字节，versionCode 55，sha256 `87abcc5a9e8b2598b90d766a2346c15fe5aca6c0b8d2888a347a805fca1c20cc` |
 | Logcat 标签 `LoafLedger` | 开发时看一次识别 | 行内有 `request_id` |
 | 文件 `files/logs/loaf-ledger-YYYY-MM-DD.log` | 手机上可分享的日志 | 只留今天和昨天。设置页「导出日志」合并这两天 |
 
@@ -70,6 +70,8 @@
 0.2.56 给小期回答加上有序列表、提示条、分隔线和井号标题。一句话里两处加粗不再当成标题。气泡里的加粗用粗体。分类明细按大类逐行写。括号里的口味不再改主分类。点号列表必须带空格，同一大类的示例写成两行，序号行高与正文对齐。数据库仍是第 5 版。没有单独的 Release，已含在 GitHub Release v0.2.57。2026-12-20 店主看过这套排版。
 
 0.2.57 可以在商品详情和核对入库给一个品名指定大类。在架筛选、小期摘要和 `.loaf` 用同一份 `product-kinds.json`。改名时这份手动分类跟着走，在架刷新时重新读取。饮品词补了常见瓶装饮。数据库仍是第 5 版。已随 GitHub Release v0.2.57 发布。2026-12-20 店主看过「纯珍杏仁露」归入饮品，以及手动改分类。多日锁屏响铃、完整双机换机、数据库 1→5 回退仍未单独演练。
+
+0.2.58 给小期对话加上静默原生选区复制：用户消息与流式结束后的小期回答、思考区包 `SelectionContainer` 支持长按自由划词与系统复制栏（列表符号 `•` 与序号加 `DisableSelection`），不在每条气泡下外露「复制」按钮；输入框改为最多 4 行。数量步进器 `QuantityStepper` 保留 44dp 触控热区，但通过 `indication = null` 去掉溢出胶囊的矩形灰色水波纹图层，改用按下时纯字形微缩放（0.82x）与透明度变化。`AndroidLog` 写盘全包容错、截断走原子替换，`LoafApp` 未捕获异常同步写脱敏 `uncaught` 行到当日日志文件。`FileBackup.replaceAtomic` 改为 `.tmp` + `fsync` + `.old` 回滚，统一服务数据库与三份旁路 JSON；损坏隔离改带时间戳 `.bad.<ts>`（保留 3 份）防二次变砖。`LedgerFiles` 导出与自动备份均入 `withExclusiveLock`，导入校验 `PRAGMA user_version` 在 1..5 且加解压体积上限，临时预览移至 `cacheDir`，恢复走 `viewModelScope` 并清内存图缓存与旧 `thumbs/`、重置旁路可写位。`ArkLabelReader` 兼容端 400 可彻底省略 `thinking` 字段（`drop=thinking_field` / `drop=stream`），`ArkTalkBody` 绑定协程取消。`ChatQuickReply` 检测上一轮助手发问避免误杀多轮确认；`ShelfPrompt` 的 `<history>` 不再重复当前句；`ShelfCards` 跨年 12 月→1 月和月末日期顺延。`ChatFlow` 独立拥有 `busy` 与「停止生成」，不再卡死在架拍照；`BootReceiver` 补监听覆盖升级、改时间/时区与精确闹钟权限变更广播；`ReminderFlow.refreshShown` 仅在弹窗已打开时刷新。数据库仍是第 5 版。2027-01-01 店主已在 OPPO 真机覆盖安装并确认 v0.2.58 无问题，随 GitHub Release v0.2.58 发布。多日锁屏响铃、完整双机换机、数据库 1→5 回退仍未单独演练。
 
 ## 禁止摘要
 

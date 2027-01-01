@@ -115,6 +115,42 @@ class ShelfCardsTest {
     }
 
     @Test
+    fun crossYearMonthDayAndMonthEndBareDayRollForward() {
+        val dec28 = LocalDate.parse("2026-12-28")
+        val yearEndRows = listOf(
+            batch("jan2", "纯珍杏仁露", "2027-01-02", 4),
+            batch("dec20", "桃李面包", "2026-12-20", 1),
+        )
+        val pickedMonthDay = ShelfCards.pick(
+            emptyList(),
+            "1月2日到期：纯珍杏仁露 4 个。",
+            yearEndRows,
+            "1月2日有哪些到期",
+            dec28,
+            7,
+        )
+        assertEquals(listOf("jan2"), pickedMonthDay.map { it.id })
+        val pickedBareDay = ShelfCards.pick(
+            emptyList(),
+            "2号到期：纯珍杏仁露 4 个。",
+            yearEndRows,
+            "2号有哪些到期",
+            dec28,
+            7,
+        )
+        assertEquals(listOf("jan2"), pickedBareDay.map { it.id })
+        val pickedRecentPast = ShelfCards.pick(
+            emptyList(),
+            "12月20日已过期：桃李面包 1 个。",
+            yearEndRows,
+            "哪些已经过期",
+            dec28,
+            7,
+        )
+        assertEquals(listOf("dec20"), pickedRecentPast.map { it.id })
+    }
+
+    @Test
     fun clearRemovedDropsOnlyRemovedBatchesAndLogsTheCount() {
         val store = MemoryBatchStore()
         val events = mutableListOf<LogEvent>()

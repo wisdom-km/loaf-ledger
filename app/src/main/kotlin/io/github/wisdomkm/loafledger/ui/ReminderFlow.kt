@@ -122,6 +122,7 @@ class ReminderFlow(
 
     /** Reloads the open dialog without logging another pull_notice. */
     fun refreshShown() {
+        if (pullLines.value.isEmpty()) return
         scope.launch {
             val rows = withContext(Dispatchers.IO) { graph.store.onShelf() }
             val due = ReminderPlan.arrived(rows, Instant.now()).filter { it.id !in hidden }

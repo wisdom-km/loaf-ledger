@@ -2,7 +2,7 @@
 
 This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.33 through 0.2.57. It is for the shop owner looking back, and for pasting to an AI as background. Each entry has what the phone showed, the term to search, why the code did that, and the file that now holds the fix. No long code. The rest of this file is Chinese.
 
-范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前发布是 GitHub Release v0.2.57（versionCode 59）。新项目开工前的勾选清单在 `docs/new-project-checklist.md`。
+范围是已经写进 `CHANGELOG.md` 和 `ARCHITECTURE.md` 的行为，对照当前源码核对过文件名。当前发布是 GitHub Release v0.2.58（versionCode 60）。新项目开工前的勾选清单在 `docs/new-project-checklist.md`。
 
 冲突时仍以用户当场的明确指示、`RULES.md`、`ARCHITECTURE.md`、`PRD.md` 为准。这篇只帮助把现象说准确。
 
@@ -83,7 +83,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：个数旁边的「− 数量 +」看起来比稿子肥；底栏图标附近，看着能点的边缘点了没反应。
 - **专业术语**：最小触控目标（Minimum Touch Target，本项目用 44dp）和视觉尺寸解耦；`drawBehind`。
 - **根因**：把胶囊的绘制高度直接写成触控高度，视觉就会偏胖。把 `.padding` 放在 `.clickable` 外面，点到内边距时点不中。
-- **标准解法与本项目落点**：步进器热区保持 `heightIn(min = 44.dp)`，浅色胶囊用 `drawBehind` 画在中间，卡片上的视觉高度是 30dp。落点：`QuantityStepper.kt`。底栏每个入口先 `.clickable`，再 `.padding(vertical = 6.dp)`，热区含住视觉边距。落点：`MainActivity.kt`。
+- **标准解法与本项目落点**：步进器热区保持 `heightIn(min = 44.dp)`，浅色胶囊用 `drawBehind` 画在中间，卡片上的视觉高度是 30dp；同时给 `StepGlyph` 显式传 `indication = null` 关掉溢出的默认 44dp 矩形灰色水波纹图层，改用按下时纯字形微缩放（`0.82f`）和透明度变化（`0.42f`），既无多余图层又有细腻按压手感。落点：`QuantityStepper.kt`。底栏每个入口先 `.clickable`，再 `.padding(vertical = 6.dp)`，热区含住视觉边距。落点：`MainActivity.kt`。
 
 ### 大字号裁切、单行截断、气泡圆角割裂
 
@@ -143,6 +143,13 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **根因**：草稿写在小期页面自己的 `remember` 里。底栏一切，这个组合函数离开组合，局部状态一起丢掉。
 - **标准解法与本项目落点**：未发送文字放在 `ChatFlow` 的 `StateFlow`。离开小期、点进商品、打开设置或历史再回来都还在。只有真正发出才清空。落点：`ChatFlow.kt`、`LedgerModel.kt`、`ShopPages.kt`。2026-12-20 店主看过草稿还在，以及整句确认的秒回。
 
+### 对话气泡里的文字完全无法选中或复制
+
+- **现象**：发给小期的话，以及小期回复的正文和思考过程，长按没有反应，一个字也复制不出来。若为了图省事在每条气泡下面常驻挂一个「复制」文字按钮，真机上（尤其短句「你好」下面）会显得杂乱。
+- **专业术语**：Jetpack Compose 默认不可选文本（Non-selectable `Text`）；选区容器（`SelectionContainer` / `DisableSelection`）；静默原生选区（Native Selection Without Exposed Button Chrome）。
+- **根因**：Compose 的 `Text()` 与 Web 段落相反，默认完全不可选。全项目原本只在设置页日志处包了 `SelectionContainer`，小期气泡全是裸 `Text()`；且回复里的 `•` / `1.` 与正文分属两个 `Text`，直接套选区还容易在流式 70ms 刷新时打断手柄或复制成 `•\n内容`。
+- **标准解法与本项目落点**：去掉常驻外露的「复制」按钮，保持对话气泡干净留白；给用户气泡、流式结束后（`!line.live`）的 AI 正文与展开后的思考过程包 `SelectionContainer`，长按即可划词并调出系统「复制 / 全选」栏；列表项前的 `•` 和序号用 `DisableSelection` 隔离，抬头、折叠钮、商品卡放选区外。落点：`ChatBubbles.kt`、`ReplyText.kt`。2027-01-01 店主在 OPPO 真机覆盖安装 v0.2.58 确认通过。
+
 ## 二、大模型（LLM）与思考模式（Reasoning Model）集成
 
 ### 想了 9～11 秒只说「这次没有答上来」，或 22 秒后吐出半截 `{"say":`
@@ -191,7 +198,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：思考字往外蹦的时候列表一顿一顿。换一个模型或换一套餐地址后，请求直接 400，下一问还是 400。断过一次网之后，思考也被永久关掉。
 - **专业术语**：流式节流（Throttling）；按端点和模型缓存降级能力（Capability Cache，键是 `(endpoint, model)`）。
 - **根因**：每个 SSE 增量都重组界面，会把主线程打满。有的模型不接受思考强度或思考字段，服务端回 400。若把断网（拿不到 HTTP 状态）也记成「这个模型不会思考」，下次即使网络好了也不再开思考。
-- **标准解法与本项目落点**：界面向上送字的间隔约 70ms，最后一帧强制送出。落点：`ArkStream.kt`。降级旗标按 `端点|模型` 放在 `ArkCapability.kt`。HTTP 400 才记住「跳过思考强度」或「关掉思考」。状态码 0 的断网会重试一次，不写入永久旗标。拍照路径若「关思考」也被拒绝，另记 `skipThinkingOff`，见 `ArkLabelReader.kt`。空正文的那一次自救重试不走这张永久表。
+- **标准解法与本项目落点**：界面向上送字的间隔约 70ms，最后一帧强制送出。落点：`ArkStream.kt`。降级旗标按 `端点|模型` 放在 `ArkCapability.kt`。HTTP 400 才记住「跳过思考强度」「关掉思考」或「彻底省略 `thinking` 字段（`skipThinkingField`）」，避免切到严格校验 schema 的 OpenAI 兼容端时聊天必挂 400。状态码 0 的断网会重试一次，不写入永久旗标。拍照路径若「关思考」也被拒绝，另记 `skipThinkingOff`，见 `ArkLabelReader.kt`、`ArkTalkBody.kt`。空正文的那一次自救重试不走这张永久表。另外，本地确认快通道会检查上一轮助手是否发问，避免把多轮追问里的「好 / 可以」误拦截（`ChatQuickReply.kt`、`ShelfTalk.kt`）；聊天加载锁与主业务拆开并支持停止生成（`ChatFlow.kt`、`AssistantScreen.kt`）。v0.2.58 已补单测与构建，真机未核实。
 
 ## 三、Android 闹钟、锁屏唤醒与国产 ROM 保活（小米 / OPPO）
 
@@ -223,7 +230,7 @@ This handbook records pitfalls hit while building 留期 (loaf-ledger) from 0.2.
 - **现象**：装回更旧的安装包，应用打不开，日志里是数据库降级失败。
 - **专业术语**：SQLite 架构降级（`onDowngrade`）。`SQLiteOpenHelper` 默认遇到「库版本高于代码版本」会抛错。
 - **根因**：把数据库版本升到 6 之后，旧包仍只认识 5，一打开就走降级并崩溃。没有降级脚本时，升上去就回不来。
-- **标准解法与本项目落点**：数据库版本停在 5，不升到 6。`onUpgrade` 只加列。高于 5 又没有迁移脚本时直接抛错，不删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引，这样不靠升版本也能补上索引。落点：`SqliteSchema.kt`。下架原因和聊天记录不进这张库：`PullReasonFile.kt`、`ChatStore.kt` 各自先写临时文件，再换上正式文件（`pull-reasons.json`、`sessions.json`）。手机上从 1 升到 5、以及覆盖装回旧包，都还没有单独验过。
+- **标准解法与本项目落点**：数据库版本停在 5，不升到 6。`onUpgrade` 只加列。高于 5 又没有迁移脚本时直接抛错，不删表。`onConfigure` 打开 WAL。`onOpen` 用 `CREATE INDEX IF NOT EXISTS` 补四条索引，这样不靠升版本也能补上索引。落点：`SqliteSchema.kt`。数据库替换和下架原因、手动分类、聊天记录统一走 `FileBackup.replaceAtomic`（`.tmp` + `fsync` + `.old` 回滚），损坏隔离按时间戳生成 `.bad.<ts>`（留最近 3 份）防二次变砖。`LedgerFiles` 导出与自动备份均加 `withExclusiveLock`，导入校验 `user_version` 在 1..5 与解压大小上限，恢复挂 `viewModelScope` 抗旋转并清空旧缩略图与内存图缓存。`BootReceiver` 补监听覆盖升级、改时区和精确闹钟权限变更重排闹钟。`AndroidLog` 写盘全包容错，`LoafApp` 未捕获异常同步落盘。落点：`FileBackup.kt`、`LedgerFiles.kt`、`LedgerDesk.kt`、`PhotoThumb.kt`、`ReminderReceiver.kt`、`AndroidLog.kt`、`LoafApp.kt`。2027-01-01 店主已在 OPPO 真机确认 v0.2.58 无问题；手机上从 1 升到 5、以及覆盖装回旧包，都还没有单独验过。
 
 ### 恢复时认错格式、照片路径失效、和闹钟抢同一份库
 

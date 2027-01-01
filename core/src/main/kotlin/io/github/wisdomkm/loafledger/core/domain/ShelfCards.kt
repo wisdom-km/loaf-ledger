@@ -92,16 +92,35 @@ object ShelfCards {
                 ?.let(found::add)
         }
         monthDay.findAll(say).forEach { match ->
-            dateOf(today.year, match.groupValues[1].toInt(), match.groupValues[2].toInt())?.let(found::add)
+            resolveMonthDay(today, match.groupValues[1].toInt(), match.groupValues[2].toInt())?.let(found::add)
         }
         bareDay.findAll(say).forEach { match ->
-            dateOf(today.year, today.monthValue, match.groupValues[1].toInt())?.let(found::add)
+            resolveBareDay(today, match.groupValues[1].toInt())?.let(found::add)
         }
         if (say.contains("今天")) found.add(today)
         if (say.contains("明天")) found.add(today.plusDays(1))
         if (say.contains("后天")) found.add(today.plusDays(2))
         if (say.contains("昨天")) found.add(today.minusDays(1))
         return found
+    }
+
+    private fun resolveMonthDay(today: LocalDate, month: Int, day: Int): LocalDate? {
+        val sameYear = dateOf(today.year, month, day)
+        if (sameYear == null) return dateOf(today.year + 1, month, day)
+        if (sameYear.isBefore(today.minusDays(90))) {
+            return dateOf(today.year + 1, month, day) ?: sameYear
+        }
+        return sameYear
+    }
+
+    private fun resolveBareDay(today: LocalDate, day: Int): LocalDate? {
+        val sameMonth = dateOf(today.year, today.monthValue, day)
+        val next = today.plusMonths(1)
+        if (sameMonth == null) return dateOf(next.year, next.monthValue, day)
+        if (sameMonth.isBefore(today.minusDays(15))) {
+            return dateOf(next.year, next.monthValue, day) ?: sameMonth
+        }
+        return sameMonth
     }
 
     private fun dateOf(year: Int, month: Int, day: Int): LocalDate? {
